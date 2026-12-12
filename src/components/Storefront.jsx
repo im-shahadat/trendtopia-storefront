@@ -1,19 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { API_BASE } from '../api.js';
+import { useState, useEffect } from 'react';
+import { loadStickerCatalog } from '../stickerCatalog.js';
 
 const MIN_ORDER_AMOUNT = 300;
 const CART_STORAGE_KEY = 'trendtopia-cart';
 const WHATSAPP_NUMBER = '8801877087929'; // Replace with your actual WhatsApp business number
 
 export default function Storefront() {
-  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(['সব']);
   const [selectedCategory, setSelectedCategory] = useState('সব');
   const [loading, setLoading] = useState(true);
   
   // Stock Warning Toast State
+  const [catalogError, setCatalogError] = useState(false);
   const [stockToast, setStockToast] = useState(null);
 
   const [cart, setCart] = useState(() => {
@@ -32,36 +31,22 @@ export default function Storefront() {
   const [lightboxImage, setLightboxImage] = useState(null);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const [prodRes, catRes] = await Promise.all([
-          fetch(`${API_BASE}/products`),
-          fetch(`${API_BASE}/admin/categories`)
-        ]);
-
-        const prodData = await prodRes.json();
-        const catData = await catRes.json();
-
-        const loadedProducts = Array.isArray(prodData) ? prodData : [];
-        setProducts(loadedProducts);
-
-        const fetchedCats = Array.isArray(catData) ? catData : [];
-        const prodCats = loadedProducts.flatMap(p => p.categories || []);
-        
-        // Preserve backend taxonomy display order and append any unlisted categories to the end
-        const missingCats = prodCats.filter(c => !fetchedCats.includes(c));
-        const allUniqueCats = ['সব', ...fetchedCats, ...missingCats].filter((c, i, self) => c && self.indexOf(c) === i);
-        
-        setCategories(allUniqueCats);
-      } catch (err) {
-        console.error("Failed to load storefront data:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
+    const controller = new AbortController();
+    loadStickerCatalog(controller.signal)
+      .then(({ products, categories }) => {
+        if (controller.signal.aborted) return;
+        setProducts(products);
+        setCategories(categories);
+        const byId = new Map(products.map(product => [product.id, product]));
+        setCart(previous => previous.flatMap(item => {
+          const product = byId.get(item?.id);
+          const qty = Math.min(product?.stock ?? 0, Math.floor(item?.qty));
+          return product?.price > 0 && qty > 0 ? [{ ...product, qty }] : [];
+        }));
+      })
+      .catch(() => { if (!controller.signal.aborted) setCatalogError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -152,7 +137,7 @@ export default function Storefront() {
   const totalCartPrice = cart.reduce((sum, item) => sum + (Number(item.price) || 0) * item.qty, 0);
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);
   const amountNeeded = Math.max(0, MIN_ORDER_AMOUNT - totalCartPrice);
-  const meetsMinimum = totalCartPrice >= MIN_ORDER_AMOUNT && cart.length > 0;
+  const meetsMinimum = !loading && !catalogError && totalCartPrice >= MIN_ORDER_AMOUNT && cart.length > 0;
   const progressPercent = Math.min(100, Math.round((totalCartPrice / MIN_ORDER_AMOUNT) * 100));
 
   const openCart = () => {
@@ -281,6 +266,8 @@ export default function Storefront() {
           <div className="text-center py-24 text-slate-500 text-xs font-semibold">
             Loading TrendTopia stencils...
           </div>
+        ) : catalogError ? (
+          <p role="alert" className="text-center py-20">Could not load the sticker catalog. Please refresh to try again.</p>
         ) : sortedAndFilteredProducts.length === 0 ? (
           <div className="text-center py-20 bg-slate-900/50 rounded-2xl border border-slate-800 text-slate-500 text-xs">
             No stencils found in this category.
@@ -289,7 +276,8 @@ export default function Storefront() {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {sortedAndFilteredProducts.map(product => {
               const stock = getStock(product);
-              const outOfStock = stock <= 0;
+              const outOfStock = product.stock === 0;
+              const orderable = stock > 0 && product.price > 0;
 
               return (
                 <div key={product.id} className={`bg-[#111827] rounded-3xl border ${outOfStock ? 'border-rose-950/40 opacity-70' : 'border-slate-800/80'} overflow-hidden flex flex-col justify-between shadow-xl`}>
@@ -305,7 +293,7 @@ export default function Storefront() {
                         ? 'bg-rose-950/90 border-rose-800 text-rose-300'
                         : 'bg-slate-900/80 border-slate-700 text-slate-200 backdrop-blur-md'
                     }`}>
-                      {outOfStock ? 'Out of stock' : `${product.stock} left`}
+                      {product.stock === null ? 'Stock unavailable' : outOfStock ? 'Out of stock' : `${product.stock} left`}
                     </span>
 
                     {product.image && (
@@ -325,18 +313,18 @@ export default function Storefront() {
                     <div>
                       <h3 className="text-base font-black text-slate-100">{product.name}</h3>
                       <div className="text-sm font-bold text-slate-200 mt-0.5">
-                        <span className="text-pink-400 font-extrabold text-xs">৳ </span>
+                        {product.price > 0 ? <><span className="text-pink-400 font-extrabold text-xs">৳ </span>
                         <span className="text-slate-100 font-black text-base">{product.price}</span>
-                        <span className="text-slate-400 text-xs font-semibold"> টাকা পিস</span>
+                        <span className="text-slate-400 text-xs font-semibold"> টাকা পিস</span></> : 'Price unavailable'}
                       </div>
                     </div>
 
-                    {outOfStock ? (
+                    {!orderable ? (
                       <button
                         disabled
                         className="w-full text-xs font-bold py-2.5 rounded-full bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
                       >
-                        Sold out
+                        {outOfStock ? 'Sold out' : 'Ordering unavailable'}
                       </button>
                     ) : getCartQty(product.id) > 0 ? (
                       <div className="flex items-center justify-between bg-slate-900 rounded-full border border-slate-800 p-1">
