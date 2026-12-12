@@ -1,11 +1,16 @@
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import Storefront from './components/Storefront';
 import AdminLogin from './components/AdminLogin';
+import AdminDashboard from './components/AdminDashboard';
 
 // Wrapper for AdminDashboard navigation
 function AdminDashboardWrapper() {
   const navigate = useNavigate();
-  return <AdminLogin onBackToStore={() => navigate('/')} />;
+  const [params] = useSearchParams();
+  const back = () => navigate('/');
+  if (params.has('login')) return <AdminLogin onBackToStore={back} />;
+  return <AdminDashboard preview onBackToStore={back} onLogin={() => navigate('/dashboard?login')}
+    save={(_action, payload) => ({ ...payload, success: true })} />;
 }
 
 export default function App() {

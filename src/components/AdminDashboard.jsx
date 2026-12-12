@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { loadStickerCatalog, modelGroup } from '../stickerCatalog.js';
 
-export default function AdminDashboard({ onBackToStore, onLogout, save }) {
+export default function AdminDashboard({ onBackToStore, onLogout, onLogin, preview = false, save }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [newCatName, setNewCatName] = useState('');
@@ -53,7 +53,7 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
         setProducts(previous => previous.map(item =>
           item.id === sticker.id ? { ...item, price: result.price } : item));
         updated++;
-        setPriceStatus(`Saved ৳${price} for ${updated} of ${members.length} models.`);
+        setPriceStatus(`${preview ? 'Previewing' : 'Saved'} ৳${price} for ${updated} of ${members.length} models.`);
       } catch (error) {
         const reason = error.status === 404
           ? 'WordPress could not find the inventory price endpoint. Check the active inventory theme.'
@@ -177,6 +177,10 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
     try {
       const data = await save('update-category-order', { categories: customCats });
       if (data.success) {
+        if (preview) {
+          alert("Category order applied to this preview.");
+          return;
+        }
         alert("Category display order saved to database!");
         setLoading(true);
         await fetchData().finally(() => setLoading(false));
@@ -218,11 +222,13 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
           <h1 className="text-lg font-black text-pink-500">
             TrendTopia <span className="text-white text-xs font-normal">Admin Dashboard</span>
           </h1>
-          <p className="text-[11px] text-slate-400">Visually manage prices, stock, and category arrangements.</p>
+          <p className="text-xs text-slate-300">{preview
+            ? 'Public preview · Price and category edits apply only on this page and reset on refresh.'
+            : 'Manage prices, stock, and category arrangements.'}</p>
         </div>
         <button 
-          onClick={onLogout} className="text-sm text-slate-200"
-        >Sign out</button>
+          onClick={preview ? onLogin : onLogout} className="text-sm text-slate-200"
+        >{preview ? 'Admin sign in' : 'Sign out'}</button>
         <button
           onClick={onBackToStore}
           className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl border border-slate-700 transition"
