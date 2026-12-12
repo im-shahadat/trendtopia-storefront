@@ -1,12 +1,11 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import Storefront from './components/Storefront';
-import AdminDashboard from './components/AdminDashboard';
+import AdminLogin from './components/AdminLogin';
 
 // Wrapper for AdminDashboard navigation
 function AdminDashboardWrapper() {
   const navigate = useNavigate();
-  return <AdminDashboard onBackToStore={() => navigate('/')} />;
+  return <AdminLogin onBackToStore={() => navigate('/')} />;
 }
 
 export default function App() {

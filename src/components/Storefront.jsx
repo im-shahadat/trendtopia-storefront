@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE } from '../api.js';
 
-const API_BASE = 'http://localhost/trendtopia-backend/wp-json/trendtopia/v1';
 const MIN_ORDER_AMOUNT = 300;
 const CART_STORAGE_KEY = 'trendtopia-cart';
-const WHATSAPP_NUMBER = '8801700000000'; // Replace with your actual WhatsApp business number
+const WHATSAPP_NUMBER = '8801877087929'; // Replace with your actual WhatsApp business number
 
 export default function Storefront() {
   const navigate = useNavigate();
@@ -227,7 +227,7 @@ export default function Storefront() {
         <div className="max-w-6xl mx-auto flex justify-between items-center">
           <div className="flex items-center gap-2">
             <img 
-              src="/logo-pink.webp" 
+              src="/logo-pink.png" 
               alt="TrendTopia" 
               className="h-10 w-auto object-contain"
             />

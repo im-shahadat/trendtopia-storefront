@@ -1,23 +1,13 @@
+/* 1. Import Google Fonts for Bangla */
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap');
+
+/* 2. Tailwind v4 Setup */
 @import "tailwindcss";
+
 @theme {
-  --font-bangla: 'Hind Siliguri', sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-bangla: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
 }
 
-/* Fallback base typography */
-body {
-  font-family: var(--font-sans);
-}
-
-/* Custom class specifically for Bengali text elements */
-.font-bangla {
-  font-family: var(--font-bangla);
-}
-@layer base {
-  body {
-    font-family: 'Hind Siliguri', sans-serif;
-  }
-}
 :root {
   --text: #6b6375;
   --text-h: #08060d;
@@ -28,11 +18,10 @@ body {
   --accent-bg: rgba(170, 59, 255, 0.1);
   --accent-border: rgba(170, 59, 255, 0.5);
   --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --shadow: rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Hind Siliguri', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Hind Siliguri', system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
@@ -61,8 +50,7 @@ body {
     --accent-bg: rgba(192, 132, 252, 0.15);
     --accent-border: rgba(192, 132, 252, 0.5);
     --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+    --shadow: rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
   }
 
   #social .button-icon {
@@ -72,6 +60,8 @@ body {
 
 body {
   margin: 0;
+  font-family: var(--sans);
+  font-weight: 700;
 }
 
 #root {
@@ -89,7 +79,7 @@ body {
 h1,
 h2 {
   font-family: var(--heading);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-h);
 }
 
@@ -102,6 +92,7 @@ h1 {
     margin: 20px 0;
   }
 }
+
 h2 {
   font-size: 24px;
   line-height: 118%;
@@ -111,6 +102,7 @@ h2 {
     font-size: 20px;
   }
 }
+
 p {
   margin: 0;
 }
@@ -129,6 +121,8 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+
+/* Custom class for specific text elements */
+.font-bangla {
+  font-family: var(--font-bangla);
+}[cite: 1]

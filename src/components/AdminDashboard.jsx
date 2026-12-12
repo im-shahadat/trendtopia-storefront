@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { API_BASE } from '../api.js';
 
-const API_BASE = 'http://localhost/trendtopia-backend/wp-json/trendtopia/v1';
-
-export default function AdminDashboard({ onBackToStore }) {
+export default function AdminDashboard({ onBackToStore, onLogout, save }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [newCatName, setNewCatName] = useState('');
@@ -11,16 +10,11 @@ export default function AdminDashboard({ onBackToStore }) {
   const [reorderingCats, setReorderingCats] = useState(false);
   const [sortBy, setSortBy] = useState('stock-first');
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [prodRes, catRes] = await Promise.all([
+  const fetchData = () => {
+    return Promise.all([
         fetch(`${API_BASE}/products`),
         fetch(`${API_BASE}/admin/categories`)
-      ]);
-
-      const prodData = await prodRes.json();
-      const catData = await catRes.json();
+    ]).then(responses => Promise.all(responses.map(response => response.json()))).then(([prodData, catData]) => {
 
       const loadedProducts = Array.isArray(prodData) ? prodData : [];
       setProducts(loadedProducts);
@@ -32,15 +26,11 @@ export default function AdminDashboard({ onBackToStore }) {
       const combinedCategories = Array.from(new Set([...fetchedCats, ...missingCats])).filter(Boolean);
 
       setCategories(combinedCategories);
-    } catch (err) {
-      console.error("Failed to fetch admin inventory:", err);
-    } finally {
-      setLoading(false);
-    }
+    }).catch(err => console.error("Failed to fetch admin inventory:", err));
   };
 
   useEffect(() => {
-    fetchData();
+    fetchData().finally(() => setLoading(false));
   }, []);
 
   const handlePriceUpdate = async (id, currentPrice) => {
@@ -55,12 +45,7 @@ export default function AdminDashboard({ onBackToStore }) {
 
     setSavingId(id);
     try {
-      const res = await fetch(`${API_BASE}/admin/update-price`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, price })
-      });
-      const data = await res.json();
+      const data = await save('update-price', { id, price });
       if (data.success) {
         setProducts(prev => prev.map(p => p.id === id ? { ...p, price: data.price } : p));
       } else {
@@ -68,7 +53,7 @@ export default function AdminDashboard({ onBackToStore }) {
       }
     } catch (err) {
       console.error(err);
-      alert("Network error updating price.");
+      alert(err.message);
     } finally {
       setSavingId(null);
     }
@@ -86,12 +71,7 @@ export default function AdminDashboard({ onBackToStore }) {
 
     setSavingId(productId);
     try {
-      const res = await fetch(`${API_BASE}/admin/update-category`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: productId, categories: updatedCategories })
-      });
-      const data = await res.json();
+      const data = await save('update-category', { id: productId, categories: updatedCategories });
       if (data.success) {
         setProducts(prev => prev.map(p => 
           p.id === productId ? { ...p, categories: data.categories } : p
@@ -101,7 +81,7 @@ export default function AdminDashboard({ onBackToStore }) {
       }
     } catch (err) {
       console.error("Failed to update category terms:", err);
-      alert("Network error updating category.");
+      alert(err.message);
     } finally {
       setSavingId(null);
     }
@@ -113,12 +93,7 @@ export default function AdminDashboard({ onBackToStore }) {
     if (!catToAdd) return;
 
     try {
-      const res = await fetch(`${API_BASE}/admin/create-category`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: catToAdd })
-      });
-      const data = await res.json();
+      const data = await save('create-category', { name: catToAdd });
 
       if (data.success) {
         if (!categories.includes(catToAdd)) {
@@ -131,7 +106,7 @@ export default function AdminDashboard({ onBackToStore }) {
       }
     } catch (err) {
       console.error(err);
-      alert("Network error creating category.");
+      alert(err.message);
     }
   };
 
@@ -143,12 +118,7 @@ export default function AdminDashboard({ onBackToStore }) {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/admin/delete-category`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: catName })
-      });
-      const data = await res.json();
+      const data = await save('delete-category', { name: catName });
 
       if (data.success) {
         setCategories(prev => prev.filter(c => c !== catName));
@@ -162,7 +132,7 @@ export default function AdminDashboard({ onBackToStore }) {
       }
     } catch (err) {
       console.error(err);
-      alert("Network error while deleting category.");
+      alert(err.message);
     }
   };
 
@@ -187,21 +157,17 @@ export default function AdminDashboard({ onBackToStore }) {
     const customCats = categories.filter(c => c !== 'সব');
     setReorderingCats(true);
     try {
-      const res = await fetch(`${API_BASE}/admin/update-category-order`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categories: customCats })
-      });
-      const data = await res.json();
+      const data = await save('update-category-order', { categories: customCats });
       if (data.success) {
         alert("Category display order saved to database!");
-        fetchData();
+        setLoading(true);
+        await fetchData().finally(() => setLoading(false));
       } else {
         alert("Failed to save category order.");
       }
     } catch (err) {
       console.error(err);
-      alert("Error saving category order.");
+      alert(err.message);
     } finally {
       setReorderingCats(false);
     }
@@ -237,6 +203,9 @@ export default function AdminDashboard({ onBackToStore }) {
           <p className="text-[11px] text-slate-400">Visually manage prices, stock, and category arrangements.</p>
         </div>
         <button 
+          onClick={onLogout} className="text-sm text-slate-200"
+        >Sign out</button>
+        <button
           onClick={onBackToStore}
           className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl border border-slate-700 transition"
         >
