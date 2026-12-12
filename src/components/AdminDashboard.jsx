@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { API_BASE } from '../api.js';
+import { loadStickerCatalog, modelGroup } from '../stickerCatalog.js';
 
 export default function AdminDashboard({ onBackToStore, onLogout, save }) {
   const [products, setProducts] = useState([]);
@@ -10,54 +10,72 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
   const [reorderingCats, setReorderingCats] = useState(false);
   const [sortBy, setSortBy] = useState('stock-first');
 
-  const fetchData = () => {
-    return Promise.all([
-        fetch(`${API_BASE}/products`),
-        fetch(`${API_BASE}/admin/categories`)
-    ]).then(responses => Promise.all(responses.map(response => response.json()))).then(([prodData, catData]) => {
+  const [modelSearch, setModelSearch] = useState('');
+  const [group, setGroup] = useState('');
+  const [groupPrice, setGroupPrice] = useState('');
+  const [pricingBusy, setPricingBusy] = useState(false);
+  const [priceStatus, setPriceStatus] = useState('');
+  const [loadError, setLoadError] = useState('');
 
-      const loadedProducts = Array.isArray(prodData) ? prodData : [];
-      setProducts(loadedProducts);
-
-      const fetchedCats = Array.isArray(catData) ? catData : [];
-      const prodCats = loadedProducts.flatMap(p => p.categories || []);
-      
-      const missingCats = prodCats.filter(c => !fetchedCats.includes(c));
-      const combinedCategories = Array.from(new Set([...fetchedCats, ...missingCats])).filter(Boolean);
-
-      setCategories(combinedCategories);
-    }).catch(err => console.error("Failed to fetch admin inventory:", err));
-  };
+  const fetchData = (signal = new AbortController().signal) =>
+    loadStickerCatalog(signal, { includeModelGroups: false }).then(catalog => {
+      if (signal.aborted) return;
+      setProducts(catalog.products);
+      setCategories(catalog.categories.filter(category => category !== 'সব'));
+      setLoadError('');
+    }).catch(error => { if (!signal.aborted) setLoadError(error.message); });
 
   useEffect(() => {
-    fetchData().finally(() => setLoading(false));
+    const controller = new AbortController();
+    fetchData(controller.signal).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
   }, []);
 
-  const handlePriceUpdate = async (id, currentPrice) => {
-    const input = prompt("Enter new retail selling price (BDT):", currentPrice);
-    if (input === null || input.trim() === '') return;
-    
-    const price = parseFloat(input);
-    if (isNaN(price)) {
-      alert("Please enter a valid numeric amount.");
+  const pricingGroups = [...new Set(products.flatMap(product =>
+    [modelGroup(product.name), ...product.categories].filter(Boolean)))].sort();
+  const groupMembers = products.filter(product =>
+    group && (modelGroup(product.name) === group || product.categories.includes(group)));
+
+  async function savePrices(members, input) {
+    const price = Number(input);
+    if (!Number.isFinite(price) || price <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(input.trim())) {
+      setPriceStatus('Enter a positive price with up to two decimal places.');
       return;
     }
-
-    setSavingId(id);
-    try {
-      const data = await save('update-price', { id, price });
-      if (data.success) {
-        setProducts(prev => prev.map(p => p.id === id ? { ...p, price: data.price } : p));
-      } else {
-        alert("Failed to update price.");
+    setPricingBusy(true);
+    let updated = 0;
+    for (const sticker of members) {
+      try {
+        const result = await save('update-price', { id: sticker.id, price });
+        if (!result.success) throw new Error(result.message || 'WordPress could not save the price.');
+        setProducts(previous => previous.map(item =>
+          item.id === sticker.id ? { ...item, price: result.price } : item));
+        updated++;
+        setPriceStatus(`Saved ৳${price} for ${updated} of ${members.length} models.`);
+      } catch (error) {
+        const reason = error.status === 404
+          ? 'WordPress could not find the inventory price endpoint. Check the active inventory theme.'
+          : error.message;
+        setPriceStatus(`Stopped at ${sticker.name}. Confirmed ${updated} of ${members.length} updates. ${reason}`);
+        break;
       }
-    } catch (err) {
-      console.error(err);
-      alert(err.message);
-    } finally {
-      setSavingId(null);
     }
-  };
+    setPricingBusy(false);
+  }
+
+  function handlePriceUpdate(product) {
+    const input = prompt(`Selling price for ${product.name} (BDT)`, product.price || '');
+    if (input?.trim()) savePrices([product], input);
+  }
+
+  function handleGroupPrice(event) {
+    event.preventDefault();
+    if (groupMembers.length && window.confirm(
+      `Set all ${groupMembers.length} current models in ${group} to ৳${groupPrice}? This replaces their current prices.`
+    )) savePrices(groupMembers, groupPrice);
+  }
 
   const handleToggleCategory = async (productId, currentCategories, categoryToToggle) => {
     const categoriesArray = Array.isArray(currentCategories) ? currentCategories : [];
@@ -174,7 +192,7 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
   };
 
   // Two-Tier Sorting (In-Stock First + Natural Alphanumeric Model Sorting)
-  const sortedProducts = [...products].sort((a, b) => {
+  const sortedProducts = products.filter(product => product.name.toUpperCase().includes(modelSearch.trim().toUpperCase())).sort((a, b) => {
     const stockA = Number(a.stock) || 0;
     const stockB = Number(b.stock) || 0;
     const nameA = a.name || '';
@@ -212,6 +230,28 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
           ← Back to Storefront
         </button>
       </div>
+
+      <section className="max-w-6xl mx-auto mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-4 text-left">
+        <h2 className="text-sm font-bold text-white">Category pricing</h2>
+        <form onSubmit={handleGroupPrice}>
+          <fieldset disabled={pricingBusy || loading} className="flex flex-wrap gap-3 items-end text-sm">
+            <label>Category
+              <select required value={group} onChange={e => setGroup(e.target.value)} className="block bg-slate-950 rounded-lg px-3 py-2">
+                <option value="">Select category</option>
+                {pricingGroups.map(name => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+            <label>Price per sticker (৳)
+              <input type="number" min="0.01" step="0.01" required value={groupPrice} onChange={e => setGroupPrice(e.target.value)}
+                className="block w-32 bg-slate-950 rounded-lg px-3 py-2" />
+            </label>
+            <button disabled={!groupMembers.length} className="bg-pink-600 rounded-lg px-4 py-2 disabled:opacity-50">
+              Apply to {groupMembers.length} models
+            </button>
+          </fieldset>
+        </form>
+        <p role="status" className="text-sm mt-2">{loadError || priceStatus}</p>
+      </section>
 
       {/* Category Management Bar with Rearrange Controls */}
       <div className="max-w-6xl mx-auto bg-slate-900 p-4 rounded-2xl border border-slate-800 mb-6 flex flex-col gap-4">
@@ -283,6 +323,8 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
       {/* Control Bar: Sorting Options */}
       <div className="max-w-6xl mx-auto mb-6 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800/80">
         <div className="flex items-center gap-2 text-xs text-slate-300 font-semibold pl-2">
+          <input type="search" aria-label="Find by model number" placeholder="Find model, e.g. A7" value={modelSearch}
+            onChange={e => setModelSearch(e.target.value)} className="bg-slate-950 rounded-lg px-3 py-2" />
           <span>📦 Total Stencils:</span>
           <span className="bg-pink-600/20 text-pink-400 border border-pink-500/30 px-2 py-0.5 rounded-full font-black">
             {products.length}
@@ -324,7 +366,7 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
                     <span className={`absolute top-2 right-2 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                       isOutOfStock ? 'bg-rose-950 border-rose-800 text-rose-300' : 'bg-slate-900/90 border-slate-700 text-slate-300'
                     }`}>
-                      {isOutOfStock ? 'Out of stock' : `Stock: ${product.stock}`}
+                      {product.stock === null ? 'Stock unavailable' : isOutOfStock ? 'Out of stock' : `Stock: ${product.stock}`}
                     </span>
                   </div>
 
@@ -332,13 +374,13 @@ export default function AdminDashboard({ onBackToStore, onLogout, save }) {
                     <div>
                       <h3 className="text-sm font-bold text-slate-100">{product.name}</h3>
                       <div className="flex items-center justify-between mt-1">
-                        <span className="text-xs font-extrabold text-pink-400">৳{product.price}</span>
+                        <span className="text-xs font-extrabold text-pink-400">{product.price > 0 ? `৳${product.price}` : 'Price unset'}</span>
                         <button 
-                          disabled={savingId === product.id}
-                          onClick={() => handlePriceUpdate(product.id, product.price)}
+                          disabled={pricingBusy}
+                          onClick={() => handlePriceUpdate(product)}
                           className="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded border border-slate-700 transition"
                         >
-                          {savingId === product.id ? 'Saving...' : 'Edit Price ✏️'}
+                          Edit price
                         </button>
                       </div>
                     </div>

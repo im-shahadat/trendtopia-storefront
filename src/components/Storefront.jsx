@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { loadStickerCatalog } from '../stickerCatalog.js';
+import { compareStickerStock, loadStickerCatalog } from '../stickerCatalog.js';
 
 const MIN_ORDER_AMOUNT = 300;
 const CART_STORAGE_KEY = 'trendtopia-cart';
@@ -123,16 +123,7 @@ export default function Storefront() {
   };
 
   // Two-Tier Sort: Products WITH STOCK come first, out-of-stock items at the bottom
-  const sortedAndFilteredProducts = [...filteredProducts].sort((a, b) => {
-    const stockA = getStock(a);
-    const stockB = getStock(b);
-    const nameA = a.name || '';
-    const nameB = b.name || '';
-
-    if (stockA > 0 && stockB <= 0) return -1;
-    if (stockA <= 0 && stockB > 0) return 1;
-    return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
-  });
+  const sortedAndFilteredProducts = [...filteredProducts].sort(compareStickerStock);
 
   const totalCartPrice = cart.reduce((sum, item) => sum + (Number(item.price) || 0) * item.qty, 0);
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);

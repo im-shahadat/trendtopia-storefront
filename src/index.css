@@ -1,11 +1,9 @@
-/* 1. Import Google Fonts for Bangla */
-@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap');
-
 /* 2. Tailwind v4 Setup */
 @import "tailwindcss";
 
 @theme {
-  --font-bangla: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
+  --font-sans: "Noto Sans Bengali", system-ui, sans-serif;
+  --font-bangla: 'Noto Sans Bengali', sans-serif;
 }
 
 :root {
@@ -20,8 +18,8 @@
   --social-bg: rgba(244, 243, 236, 0.5);
   --shadow: rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: 'Hind Siliguri', system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: 'Hind Siliguri', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Noto Sans Bengali', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Noto Sans Bengali', system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
   font: 18px/145% var(--sans);
@@ -61,7 +59,7 @@
 body {
   margin: 0;
   font-family: var(--sans);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 #root {
@@ -125,4 +123,4 @@ code {
 /* Custom class for specific text elements */
 .font-bangla {
   font-family: var(--font-bangla);
-}[cite: 1]
+}

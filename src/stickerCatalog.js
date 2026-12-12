@@ -32,7 +32,18 @@ async function readStickerPosts(signal) {
   }));
 }
 
-export async function loadStickerCatalog(signal) {
+export function modelGroup(name) {
+  return name?.trim().match(/^[A-E]/i)?.[0].toUpperCase();
+}
+
+export function compareStickerStock(a, b) {
+  // Unknown quantities follow available designs. Confirmed sellouts appear last.
+  const rank = stock => stock > 0 ? 0 : stock === 0 ? 2 : 1;
+  return rank(a.stock) - rank(b.stock) ||
+    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+export async function loadStickerCatalog(signal, { includeModelGroups = true } = {}) {
   let rows;
   let categories = [];
   try {
@@ -47,7 +58,7 @@ export async function loadStickerCatalog(signal) {
     if (signal.aborted) throw error;
   }
   const products = rows.map(row => {
-    const letter = row.name?.trim().match(/^[A-E]/i)?.[0].toUpperCase();
+    const letter = includeModelGroups && modelGroup(row.name);
     return {
       ...row, price: inventoryNumber(row.price), stock: inventoryNumber(row.stock),
       categories: [...new Set([...(row.categories || []), letter].filter(Boolean))],
