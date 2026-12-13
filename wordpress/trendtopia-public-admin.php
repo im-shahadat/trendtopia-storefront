@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TrendTopia Public Admin
  * Description: Public storefront pricing and collection controls at /admin.
- * Version: 1.2.0
+ * Version: 1.3.0
  */
 
 namespace TrendTopia\PublicAdmin;
@@ -18,6 +18,7 @@ if (!defined('ABSPATH')) {
 const LAYOUT_OPTION = 'trendtopia_storefront_layout';
 const MODEL_GROUPS = array('A', 'B', 'C', 'D', 'E');
 const COLLECTION_GROUPS = '_trendtopia_collection_model_groups';
+const COLLECTION_GROUP_ORDER = '_trendtopia_collection_model_group_order';
 const SORT_OPTIONS = array(
     'model' => 'Model number',
     'price-low' => 'Price low to high',
@@ -29,7 +30,7 @@ add_action('rest_api_init', function () {
         register_rest_route(API_NAMESPACE, '/storefront-layout', array(
             'methods' => 'GET',
             'callback' => function () {
-                return \TrendTopia\Storefront\public_response(layout());
+                return \TrendTopia\Storefront\public_response(storefront_layout());
             },
             'permission_callback' => '__return_true',
         ));
@@ -60,6 +61,26 @@ add_filter('rest_post_dispatch', function ($response, $server, $request) {
 
 function layout() {
     return wp_parse_args(get_option(LAYOUT_OPTION, array()), array('categories' => array(), 'sort' => 'model', 'first_model_group' => ''));
+}
+
+function collection_group_order($id) {
+    $stored = get_term_meta($id, COLLECTION_GROUP_ORDER, true);
+    return is_array($stored) ? array_values(array_unique(array_intersect($stored, MODEL_GROUPS))) : array();
+}
+
+function storefront_layout() {
+    $settings = layout();
+    $settings['collection_group_orders'] = array();
+    $terms = get_terms(array('taxonomy' => CATEGORY, 'hide_empty' => false));
+    if (!is_wp_error($terms)) {
+        foreach ($terms as $term) {
+            $order = collection_group_order($term->term_id);
+            if ($order) {
+                $settings['collection_group_orders'][] = array('name' => $term->name, 'groups' => $order);
+            }
+        }
+    }
+    return $settings;
 }
 
 function model_group($sticker) {
@@ -181,6 +202,39 @@ function handle_form($form, $stickers, $terms, $groups) {
         }
         $result = wp_set_object_terms($id, array_map('intval', $selected), CATEGORY);
         return is_wp_error($result) ? $result : sprintf('Saved collections for %s.', $stickers[$id]['name']);
+    }
+
+    if ($action === 'collection-order') {
+        $collection_id = filter_var($form['collection'] ?? '', FILTER_VALIDATE_INT);
+        $term = $collection_id > 0 ? get_term($collection_id, CATEGORY) : null;
+        if (!$term || is_wp_error($term)) {
+            return new \WP_Error('invalid_collection', 'Choose an existing collection.');
+        }
+        $ordered = array();
+        if (isset($form['use_group_order'])) {
+            $positions = $form['group_order'] ?? null;
+            if (!is_array($positions) || array_keys($positions) !== MODEL_GROUPS) {
+                return new \WP_Error('invalid_order', 'Set a position for each model group A–E.');
+            }
+            foreach ($positions as $position) {
+                if (!is_string($position) || !preg_match('/^[1-5]$/D', $position)) {
+                    return new \WP_Error('invalid_order', 'Use positions 1–5, with each position used once.');
+                }
+            }
+            if (count(array_unique($positions)) !== count(MODEL_GROUPS)) {
+                return new \WP_Error('duplicate_order', 'Give each model group a different position from 1–5.');
+            }
+            asort($positions, SORT_NUMERIC);
+            $ordered = array_keys($positions);
+        }
+        $result = update_term_meta($collection_id, COLLECTION_GROUP_ORDER, $ordered);
+        if (is_wp_error($result)) {
+            return $result;
+        }
+        if ($result === false && collection_group_order($collection_id) !== $ordered) {
+            return new \WP_Error('order_write_failed', 'WordPress could not save this collection’s model-group order.');
+        }
+        return sprintf('Saved model-group order for %s.', $term->name);
     }
 
     if ($action === 'collection-groups') {
@@ -422,6 +476,26 @@ function render_page($url, $stickers, $terms, $groups, $settings, $notice) {
               </div>
             </fieldset>
             <button>Save model groups</button>
+          </form>
+          <?php $group_order = collection_group_order($term->term_id); ?>
+          <?php $display_order = array_values(array_unique(array_merge($group_order, MODEL_GROUPS))); ?>
+          <form method="post" action="<?php echo esc_url($url); ?>">
+            <input type="hidden" name="catalog_action" value="collection-order">
+            <input type="hidden" name="collection" value="<?php echo esc_attr($term->term_id); ?>">
+            <fieldset>
+              <legend>Model-group order in <?php echo esc_html($term->name); ?></legend>
+              <label><input type="checkbox" name="use_group_order" value="1" <?php checked((bool) $group_order); ?>> Apply this order in this collection</label>
+              <div class="positions">
+                <?php foreach (MODEL_GROUPS as $group) : ?>
+                  <label><?php echo esc_html($group); ?>
+                    <input class="price" type="number" name="group_order[<?php echo esc_attr($group); ?>]" min="1" max="5"
+                      value="<?php echo esc_attr(array_search($group, $display_order, true) + 1); ?>" required>
+                  </label>
+                <?php endforeach; ?>
+              </div>
+              <small>Use positions 1–5 once each. Only stickers already in this collection are shown. Available stickers stay first; your sticker sort applies within each model group. Uncheck to use the default sticker sort.</small>
+            </fieldset>
+            <button>Save collection order</button>
           </form>
         <?php endforeach; ?>
       <?php endif; ?>

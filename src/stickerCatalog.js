@@ -36,13 +36,17 @@ export function modelGroup(name) {
   return name?.trim().match(/^[A-E]/i)?.[0].toUpperCase();
 }
 
-export function compareStickerStock(a, b, sort = 'model', firstModelGroup = '') {
+export function compareStickerStock(a, b, sort = 'model', modelGroupOrder = []) {
   // Unknown quantities follow available designs. Confirmed sellouts appear last.
   const rank = stock => stock > 0 ? 0 : stock === 0 ? 2 : 1;
   const stockOrder = rank(a.stock) - rank(b.stock);
   if (stockOrder) return stockOrder;
-  if (firstModelGroup) {
-    const groupOrder = Number(modelGroup(b.name) === firstModelGroup) - Number(modelGroup(a.name) === firstModelGroup);
+  if (modelGroupOrder.length) {
+    const groupRank = name => {
+      const index = modelGroupOrder.indexOf(modelGroup(name));
+      return index < 0 ? modelGroupOrder.length : index;
+    };
+    const groupOrder = groupRank(a.name) - groupRank(b.name);
     if (groupOrder) return groupOrder;
   }
   if (sort === 'price-low' || sort === 'price-high') {
@@ -92,5 +96,9 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
     categories: [...new Set(['সব', ...ordered, ...available])],
     sort: layout?.sort,
     firstModelGroup: /^[A-E]$/.test(layout?.first_model_group) ? layout.first_model_group : '',
+    collectionGroupOrders: Array.isArray(layout?.collection_group_orders)
+      ? layout.collection_group_orders.filter(entry => typeof entry?.name === 'string' && Array.isArray(entry.groups))
+        .map(entry => ({ name: entry.name, groups: [...new Set(entry.groups.filter(group => /^[A-E]$/.test(group)))] }))
+      : [],
   };
 }
