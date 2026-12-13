@@ -1,15 +1,12 @@
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import Storefront from './components/Storefront';
-import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
 
 // Wrapper for AdminDashboard navigation
 function AdminDashboardWrapper() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const back = () => navigate('/');
-  if (params.has('login')) return <AdminLogin onBackToStore={back} />;
-  return <AdminDashboard onBackToStore={back} onLogin={() => navigate('/dashboard?login')} />;
+  return <AdminDashboard onBackToStore={() => navigate('/')}
+    onLogin={() => window.location.assign('https://trendtopia.shahadatsarker.com/admin')} />;
 }
 
 export default function App() {

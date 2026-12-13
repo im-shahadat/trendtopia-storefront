@@ -223,11 +223,11 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, save 
           </h1>
           <p className="text-xs text-slate-300">{canEdit
             ? 'Manage storefront prices and categories.'
-            : 'View published prices and stock. Sign in to edit.'}</p>
+            : 'View published prices and stock. Open the storefront admin page to edit.'}</p>
         </div>
         <button 
           onClick={canEdit ? onLogout : onLogin} className="text-sm text-slate-200"
-        >{canEdit ? 'Sign out' : 'Edit live prices'}</button>
+        >{canEdit ? 'Sign out' : 'Open storefront admin'}</button>
         <button
           onClick={onBackToStore}
           className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl border border-slate-700 transition"

@@ -8,6 +8,7 @@ const WHATSAPP_NUMBER = '8801877087929'; // Replace with your actual WhatsApp bu
 export default function Storefront() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(['সব']);
+  const [sort, setSort] = useState('model');
   const [selectedCategory, setSelectedCategory] = useState('সব');
   const [loading, setLoading] = useState(true);
   
@@ -33,10 +34,11 @@ export default function Storefront() {
   useEffect(() => {
     const controller = new AbortController();
     loadStickerCatalog(controller.signal)
-      .then(({ products, categories }) => {
+      .then(({ products, categories, sort }) => {
         if (controller.signal.aborted) return;
         setProducts(products);
         setCategories(categories);
+        setSort(sort);
         const byId = new Map(products.map(product => [product.id, product]));
         setCart(previous => previous.flatMap(item => {
           const product = byId.get(item?.id);
@@ -123,7 +125,7 @@ export default function Storefront() {
   };
 
   // Two-Tier Sort: Products WITH STOCK come first, out-of-stock items at the bottom
-  const sortedAndFilteredProducts = [...filteredProducts].sort(compareStickerStock);
+  const sortedAndFilteredProducts = [...filteredProducts].sort((a, b) => compareStickerStock(a, b, sort));
 
   const totalCartPrice = cart.reduce((sum, item) => sum + (Number(item.price) || 0) * item.qty, 0);
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);

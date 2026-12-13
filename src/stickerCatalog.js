@@ -36,11 +36,19 @@ export function modelGroup(name) {
   return name?.trim().match(/^[A-E]/i)?.[0].toUpperCase();
 }
 
-export function compareStickerStock(a, b) {
+export function compareStickerStock(a, b, sort = 'model') {
   // Unknown quantities follow available designs. Confirmed sellouts appear last.
   const rank = stock => stock > 0 ? 0 : stock === 0 ? 2 : 1;
-  return rank(a.stock) - rank(b.stock) ||
-    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  const stockOrder = rank(a.stock) - rank(b.stock);
+  if (stockOrder) return stockOrder;
+  if (sort === 'price-low' || sort === 'price-high') {
+    const missingPriceOrder = Number(!(a.price > 0)) - Number(!(b.price > 0));
+    if (missingPriceOrder) return missingPriceOrder;
+    if (a.price > 0 && a.price !== b.price) {
+      return sort === 'price-low' ? a.price - b.price : b.price - a.price;
+    }
+  }
+  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 }
 
 export async function loadStickerCatalog(signal, { includeModelGroups = true } = {}) {
@@ -48,6 +56,11 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
   const revision = Date.now();
   let rows;
   let categories = [];
+  const storefrontLayout = includeModelGroups
+    ? fetch(`${inventory}/storefront-layout?revision=${revision}`, { signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .catch(() => null)
+    : null;
   try {
     rows = (await readList(`${inventory}/products?revision=${revision}`, signal)).rows;
   } catch (error) {
@@ -67,5 +80,12 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
     };
   });
   const used = products.flatMap(product => product.categories);
-  return { products, categories: [...new Set(['সব', ...categories, ...used.sort()])] };
+  const layout = await storefrontLayout;
+  const available = new Set([...categories, ...used.sort()]);
+  const ordered = Array.isArray(layout?.categories) ? layout.categories.filter(name => available.has(name)) : [];
+  return {
+    products,
+    categories: [...new Set(['সব', ...ordered, ...available])],
+    sort: layout?.sort,
+  };
 }
