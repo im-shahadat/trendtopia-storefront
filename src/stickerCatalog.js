@@ -36,11 +36,15 @@ export function modelGroup(name) {
   return name?.trim().match(/^[A-E]/i)?.[0].toUpperCase();
 }
 
-export function compareStickerStock(a, b, sort = 'model') {
+export function compareStickerStock(a, b, sort = 'model', firstModelGroup = '') {
   // Unknown quantities follow available designs. Confirmed sellouts appear last.
   const rank = stock => stock > 0 ? 0 : stock === 0 ? 2 : 1;
   const stockOrder = rank(a.stock) - rank(b.stock);
   if (stockOrder) return stockOrder;
+  if (firstModelGroup) {
+    const groupOrder = Number(modelGroup(b.name) === firstModelGroup) - Number(modelGroup(a.name) === firstModelGroup);
+    if (groupOrder) return groupOrder;
+  }
   if (sort === 'price-low' || sort === 'price-high') {
     const missingPriceOrder = Number(!(a.price > 0)) - Number(!(b.price > 0));
     if (missingPriceOrder) return missingPriceOrder;
@@ -87,5 +91,6 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
     products,
     categories: [...new Set(['সব', ...ordered, ...available])],
     sort: layout?.sort,
+    firstModelGroup: /^[A-E]$/.test(layout?.first_model_group) ? layout.first_model_group : '',
   };
 }

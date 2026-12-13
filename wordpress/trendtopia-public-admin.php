@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TrendTopia Public Admin
  * Description: Public storefront pricing and collection controls at /admin.
- * Version: 1.1.0
+ * Version: 1.2.0
  */
 
 namespace TrendTopia\PublicAdmin;
@@ -59,7 +59,7 @@ add_filter('rest_post_dispatch', function ($response, $server, $request) {
 }, 9, 3);
 
 function layout() {
-    return wp_parse_args(get_option(LAYOUT_OPTION, array()), array('categories' => array(), 'sort' => 'model'));
+    return wp_parse_args(get_option(LAYOUT_OPTION, array()), array('categories' => array(), 'sort' => 'model', 'first_model_group' => ''));
 }
 
 function model_group($sticker) {
@@ -136,10 +136,30 @@ function handle_form($form, $stickers, $terms, $groups) {
         return sprintf('Saved ৳%s for %d sticker(s).', $price, $saved);
     }
 
-    if ($action === 'create-category') {
+    if ($action === 'create-category' || $action === 'rename-collection') {
         $name = \TrendTopia\Storefront\category_name($form['name'] ?? null);
         if ($name === '' || $name === 'সব' || preg_match('/^[A-E]$/iD', $name)) {
             return new \WP_Error('invalid_category', 'Enter a collection name other than All or A–E.');
+        }
+        if ($action === 'rename-collection') {
+            $collection_id = filter_var($form['collection'] ?? '', FILTER_VALIDATE_INT);
+            $term = $collection_id > 0 ? get_term($collection_id, CATEGORY) : null;
+            if (!$term || is_wp_error($term)) {
+                return new \WP_Error('invalid_collection', 'Choose an existing collection.');
+            }
+            $old_name = $term->name;
+            $result = wp_update_term($collection_id, CATEGORY, array('name' => $name));
+            if (is_wp_error($result)) {
+                return $result;
+            }
+            $settings = layout();
+            $settings['categories'] = array_map(function ($category) use ($old_name, $name) {
+                return $category === $old_name ? $name : $category;
+            }, $settings['categories']);
+            if (!update_option(LAYOUT_OPTION, $settings) && layout() !== $settings) {
+                return new \WP_Error('layout_write_failed', 'Collection renamed, but its filter position could not be saved. Save the storefront order again.');
+            }
+            return sprintf('Renamed %s to %s. Sticker and model-group assignments are preserved.', $old_name, $name);
         }
         $result = wp_insert_term($name, CATEGORY);
         return is_wp_error($result) ? $result : sprintf('Created %s.', $name);
@@ -192,6 +212,10 @@ function handle_form($form, $stickers, $terms, $groups) {
     if ($action === 'layout') {
         $order = $form['order'] ?? null;
         $sort = $form['sort'] ?? '';
+        $first_model_group = $form['first_model_group'] ?? '';
+        if ($first_model_group !== '' && !in_array($first_model_group, MODEL_GROUPS, true)) {
+            return new \WP_Error('invalid_group', 'Choose a model group A–E or no priority.');
+        }
         if (!is_array($order) || count($order) !== count($groups)
             || ($form['category'] ?? array()) !== $groups
             || array_keys($order) !== array_keys($groups) || !is_string($sort) || !isset(SORT_OPTIONS[$sort])) {
@@ -209,7 +233,7 @@ function handle_form($form, $stickers, $terms, $groups) {
         $sorted_groups = array_map(function ($index) use ($groups) {
             return $groups[$index];
         }, array_keys($order));
-        $settings = array('categories' => $sorted_groups, 'sort' => $sort);
+        $settings = array('categories' => $sorted_groups, 'sort' => $sort, 'first_model_group' => $first_model_group);
         if (!update_option(LAYOUT_OPTION, $settings) && layout() !== $settings) {
             return new \WP_Error('layout_write_failed', 'WordPress could not save the storefront layout.');
         }
@@ -380,6 +404,12 @@ function render_page($url, $stickers, $terms, $groups, $settings, $notice) {
         <?php foreach ($terms as $term) : ?>
           <?php $included = collection_model_groups($term->term_id); ?>
           <form method="post" action="<?php echo esc_url($url); ?>">
+            <input type="hidden" name="catalog_action" value="rename-collection">
+            <input type="hidden" name="collection" value="<?php echo esc_attr($term->term_id); ?>">
+            <label>Collection name <input name="name" maxlength="200" value="<?php echo esc_attr($term->name); ?>" required></label>
+            <button>Rename collection</button>
+          </form>
+          <form method="post" action="<?php echo esc_url($url); ?>">
             <input type="hidden" name="catalog_action" value="collection-groups">
             <input type="hidden" name="collection" value="<?php echo esc_attr($term->term_id); ?>">
             <fieldset>
@@ -410,6 +440,12 @@ function render_page($url, $stickers, $terms, $groups, $settings, $notice) {
           </label>
         <?php endforeach; ?>
         </div>
+        <label>Show this model group first in All / সব <select name="first_model_group">
+          <option value="" <?php selected($settings['first_model_group'], ''); ?>>No priority</option>
+          <?php foreach (MODEL_GROUPS as $group) : ?>
+            <option value="<?php echo esc_attr($group); ?>" <?php selected($settings['first_model_group'], $group); ?>><?php echo esc_html($group); ?></option>
+          <?php endforeach; ?>
+        </select><small>Applies only to All / সব. Available stickers stay ahead of sold-out stickers.</small></label>
         <label>Sticker sort <select name="sort">
           <?php foreach (SORT_OPTIONS as $value => $label) : ?>
             <option value="<?php echo esc_attr($value); ?>" <?php selected($settings['sort'], $value); ?>><?php echo esc_html($label); ?></option>
