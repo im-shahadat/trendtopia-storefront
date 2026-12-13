@@ -16,7 +16,7 @@ function inventoryNumber(value) {
 
 async function readStickerPosts(signal) {
   const root = inventory.replace(/\/trendtopia\/v1$/, '');
-  const query = 'per_page=100&orderby=id&order=asc&_embed=wp:featuredmedia&_fields=id,title,acf,meta.selling_price,meta.stock_quantity,_links,_embedded';
+  const query = 'per_page=100&orderby=id&order=asc&_embed=wp:featuredmedia&_fields=id,title,acf.stock_quantity,meta.stock_quantity,_links,_embedded';
   const url = `${root}/wp/v2/stickers?${query}&page=`;
   const first = await readList(url + '1', signal);
   for (let page = 2; page <= first.pages; page++) {
@@ -27,7 +27,7 @@ async function readStickerPosts(signal) {
     id: post.id,
     name: post.title.rendered,
     image: post._embedded?.['wp:featuredmedia']?.[0]?.source_url || '',
-    price: post.acf?.selling_price ?? post.meta?.selling_price,
+    price: null,
     stock: post.acf?.stock_quantity ?? post.meta?.stock_quantity,
   }));
 }
