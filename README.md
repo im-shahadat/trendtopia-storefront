@@ -14,3 +14,10 @@ The React Compiler is not enabled on this template because of its impact on dev 
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+
+## Temporarily pause storefront orders
+
+Ordering is paused by default. Set `VITE_ORDERING_PAUSED=false` and rebuild
+to reopen checkout. To pause again, remove the override or set it to `true`,
+then rebuild. On Vercel, set the variable for the intended environment and
+redeploy. The switch does not change the catalog, cart, stock, or prices.

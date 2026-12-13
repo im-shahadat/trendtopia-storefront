@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import { compareStickerStock, loadStickerCatalog } from '../stickerCatalog.js';
 
 const MIN_ORDER_AMOUNT = 300;
+// Keep checkout paused unless a build explicitly reopens ordering.
+const ORDERING_PAUSED = (import.meta.env.VITE_ORDERING_PAUSED ?? 'true') === 'true';
+const ORDERING_PAUSED_LABEL = 'Ordering temporarily unavailable';
 const CART_STORAGE_KEY = 'trendtopia-cart';
 const WHATSAPP_NUMBER = '8801877087929'; // Replace with your actual WhatsApp business number
 
@@ -139,6 +142,7 @@ export default function Storefront() {
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);
   const amountNeeded = Math.max(0, MIN_ORDER_AMOUNT - totalCartPrice);
   const meetsMinimum = !loading && !catalogError && totalCartPrice >= MIN_ORDER_AMOUNT && cart.length > 0;
+  const canCheckout = !ORDERING_PAUSED && meetsMinimum;
   const progressPercent = Math.min(100, Math.round((totalCartPrice / MIN_ORDER_AMOUNT) * 100));
 
   const openCart = () => {
@@ -147,6 +151,7 @@ export default function Storefront() {
   };
 
   const tryCheckout = () => {
+    if (ORDERING_PAUSED) return;
     if (!meetsMinimum) {
       setCartOpen(true);
       setCheckoutOpen(false);
@@ -160,6 +165,7 @@ export default function Storefront() {
   // Generate WhatsApp Order Link & Redirect User
   const handleWhatsAppCheckout = (e) => {
     e.preventDefault();
+    if (ORDERING_PAUSED) return;
     if (!meetsMinimum) {
       setCheckoutError(`Minimum order is ৳${MIN_ORDER_AMOUNT}. Add ৳${amountNeeded} more.`);
       return;
@@ -362,34 +368,39 @@ export default function Storefront() {
       {/* Sticky Bottom Order Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#0a0f1d]/95 border-t border-slate-800/80 p-4 backdrop-blur-xl">
         <div className="max-w-md mx-auto space-y-2">
-          <div className="flex justify-between items-center text-xs font-bold">
-            <span className="text-slate-300">
-              {meetsMinimum ? (
-                <span className="text-emerald-400">✓ Minimum order amount reached!</span>
-              ) : (
-                <>Add <span className="text-pink-500 font-black">৳{amountNeeded}</span> more to order</>
-              )}
-            </span>
-            <span className="text-slate-400 text-[11px]">{progressPercent}%</span>
-          </div>
+          {!ORDERING_PAUSED && (
+            <>
+              <div className="flex justify-between items-center text-xs font-bold">
+                <span className="text-slate-300">
+                  {meetsMinimum ? (
+                    <span className="text-emerald-400">✓ Minimum order amount reached!</span>
+                  ) : (
+                    <>Add <span className="text-pink-500 font-black">৳{amountNeeded}</span> more to order</>
+                  )}
+                </span>
+                <span className="text-slate-400 text-[11px]">{progressPercent}%</span>
+              </div>
 
-          <div className="h-1.5 w-full bg-slate-900 rounded-full overflow-hidden border border-slate-800">
-            <div 
-              className="h-full bg-pink-600 rounded-full transition-all duration-300 shadow-sm shadow-pink-500"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
+              <div className="h-1.5 w-full bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                <div
+                  className="h-full bg-pink-600 rounded-full transition-all duration-300 shadow-sm shadow-pink-500"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+
+            </>
+          )}
 
           <button
-            onClick={meetsMinimum ? tryCheckout : openCart}
-            disabled={!meetsMinimum}
+            onClick={tryCheckout}
+            disabled={!canCheckout}
             className={`w-full py-3 rounded-2xl text-xs font-black transition shadow-xl ${
-              meetsMinimum
+              canCheckout
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/50 flex items-center justify-center gap-2'
                 : 'bg-slate-900 text-slate-500 cursor-not-allowed border border-slate-800'
             }`}
           >
-            {meetsMinimum ? (
+            {ORDERING_PAUSED ? ORDERING_PAUSED_LABEL : canCheckout ? (
               <>
                 <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                   <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-2.972-1.49-4.925-2.668-6.89-6.071-.143-.245-.015-.378.107-.502.11-.11.248-.297.372-.446.124-.149.165-.248.248-.415.083-.166.041-.314-.025-.443-.066-.13-.57-1.382-.782-1.892-.207-.507-.417-.438-.57-.445-.148-.007-.317-.007-.487-.007s-.444.063-.676.314c-.232.251-.89 869-.89 2.12s.913 2.46 1.04 2.633c.128 1.732 3.456 5.281 7.498 7.403 4.453 2.348 4.453 1.565 5.256 1.466.803-.099 2.595-1.059 2.962-2.083.367-1.024.367-1.901.258-2.083z"/>
@@ -481,9 +492,10 @@ export default function Storefront() {
                   </button>
                   <button
                     type="submit"
+                    disabled={ORDERING_PAUSED}
                     className="flex-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-900/40 transition flex items-center justify-center gap-2"
                   >
-                    Send to WhatsApp 💬
+                    {ORDERING_PAUSED ? ORDERING_PAUSED_LABEL : 'Send to WhatsApp 💬'}
                   </button>
                 </div>
               </form>
@@ -552,7 +564,7 @@ export default function Storefront() {
                     <span className="text-slate-400">Subtotal</span>
                     <span className="text-pink-400">৳{totalCartPrice}</span>
                   </div>
-                  <p className="text-[10px] text-slate-500 mb-3">Minimum order ৳{MIN_ORDER_AMOUNT}</p>
+                  {!ORDERING_PAUSED && <p className="text-[10px] text-slate-500 mb-3">Minimum order ৳{MIN_ORDER_AMOUNT}</p>}
                   <div className="flex gap-2">
                     <button
                       onClick={clearCart}
@@ -562,14 +574,14 @@ export default function Storefront() {
                     </button>
                     <button
                       onClick={tryCheckout}
-                      disabled={!meetsMinimum}
+                      disabled={!canCheckout}
                       className={`flex-[2] text-xs font-bold py-2.5 rounded-xl transition ${
-                        meetsMinimum
+                        canCheckout
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/40'
                           : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
                       }`}
                     >
-                      {meetsMinimum ? 'WhatsApp Checkout →' : `Need ৳${amountNeeded} more`}
+                      {ORDERING_PAUSED ? ORDERING_PAUSED_LABEL : canCheckout ? 'WhatsApp Checkout →' : `Need ৳${amountNeeded} more`}
                     </button>
                   </div>
                 </div>
