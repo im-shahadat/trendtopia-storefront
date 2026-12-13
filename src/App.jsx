@@ -9,8 +9,7 @@ function AdminDashboardWrapper() {
   const [params] = useSearchParams();
   const back = () => navigate('/');
   if (params.has('login')) return <AdminLogin onBackToStore={back} />;
-  return <AdminDashboard preview onBackToStore={back} onLogin={() => navigate('/dashboard?login')}
-    save={(_action, payload) => ({ ...payload, success: true })} />;
+  return <AdminDashboard onBackToStore={back} onLogin={() => navigate('/dashboard?login')} />;
 }
 
 export default function App() {

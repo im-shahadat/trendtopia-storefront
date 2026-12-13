@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { loadStickerCatalog, modelGroup } from '../stickerCatalog.js';
 
-export default function AdminDashboard({ onBackToStore, onLogout, onLogin, preview = false, save }) {
+export default function AdminDashboard({ onBackToStore, onLogout, onLogin, save }) {
+  const canEdit = typeof save === 'function';
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [newCatName, setNewCatName] = useState('');
@@ -49,11 +50,13 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
     for (const sticker of members) {
       try {
         const result = await save('update-price', { id: sticker.id, price });
-        if (!result.success) throw new Error(result.message || 'WordPress could not save the price.');
+        if (!result.success || Number(result.price) !== price) {
+          throw new Error(result.message || 'WordPress did not confirm the requested price.');
+        }
         setProducts(previous => previous.map(item =>
           item.id === sticker.id ? { ...item, price: result.price } : item));
         updated++;
-        setPriceStatus(`${preview ? 'Previewing' : 'Saved'} ৳${price} for ${updated} of ${members.length} models.`);
+        setPriceStatus(`Saved ৳${price} for ${updated} of ${members.length} models.`);
       } catch (error) {
         const reason = error.status === 404
           ? 'WordPress could not find the inventory price endpoint. Check the active inventory theme.'
@@ -177,10 +180,6 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
     try {
       const data = await save('update-category-order', { categories: customCats });
       if (data.success) {
-        if (preview) {
-          alert("Category order applied to this preview.");
-          return;
-        }
         alert("Category display order saved to database!");
         setLoading(true);
         await fetchData().finally(() => setLoading(false));
@@ -222,13 +221,13 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
           <h1 className="text-lg font-black text-pink-500">
             TrendTopia <span className="text-white text-xs font-normal">Admin Dashboard</span>
           </h1>
-          <p className="text-xs text-slate-300">{preview
-            ? 'Public preview · Price and category edits apply only on this page and reset on refresh.'
-            : 'Manage prices, stock, and category arrangements.'}</p>
+          <p className="text-xs text-slate-300">{canEdit
+            ? 'Manage storefront prices and categories.'
+            : 'View published prices and stock. Sign in to edit.'}</p>
         </div>
         <button 
-          onClick={preview ? onLogin : onLogout} className="text-sm text-slate-200"
-        >{preview ? 'Admin sign in' : 'Sign out'}</button>
+          onClick={canEdit ? onLogout : onLogin} className="text-sm text-slate-200"
+        >{canEdit ? 'Sign out' : 'Edit live prices'}</button>
         <button
           onClick={onBackToStore}
           className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-4 py-2 rounded-xl border border-slate-700 transition"
@@ -237,6 +236,7 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
         </button>
       </div>
 
+      {canEdit && <>
       <section className="max-w-6xl mx-auto mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-4 text-left">
         <h2 className="text-sm font-bold text-white">Category pricing</h2>
         <form onSubmit={handleGroupPrice}>
@@ -256,7 +256,7 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
             </button>
           </fieldset>
         </form>
-        <p role="status" className="text-sm mt-2">{loadError || priceStatus}</p>
+        <p role="status" className="text-sm mt-2">{priceStatus}</p>
       </section>
 
       {/* Category Management Bar with Rearrange Controls */}
@@ -326,6 +326,10 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
         </div>
       </div>
 
+      </>}
+
+      {loadError && <p role="alert" className="mb-4 text-sm text-rose-300">{loadError}</p>}
+
       {/* Control Bar: Sorting Options */}
       <div className="max-w-6xl mx-auto mb-6 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-2xl border border-slate-800/80">
         <div className="flex items-center gap-2 text-xs text-slate-300 font-semibold pl-2">
@@ -381,17 +385,17 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
                       <h3 className="text-sm font-bold text-slate-100">{product.name}</h3>
                       <div className="flex items-center justify-between mt-1">
                         <span className="text-xs font-extrabold text-pink-400">{product.price > 0 ? `৳${product.price}` : 'Price unset'}</span>
-                        <button 
+                        {canEdit && <button
                           disabled={pricingBusy}
                           onClick={() => handlePriceUpdate(product)}
                           className="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded border border-slate-700 transition"
                         >
                           Edit price
-                        </button>
+                        </button>}
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-800">
+                    {canEdit && <div className="pt-2 border-t border-slate-800">
                       <label className="text-[10px] text-slate-400 block mb-1.5 font-bold">Assign Categories:</label>
                       <div className="flex flex-wrap gap-1">
                         {categories.map(cat => {
@@ -412,7 +416,7 @@ export default function AdminDashboard({ onBackToStore, onLogout, onLogin, previ
                           );
                         })}
                       </div>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               );

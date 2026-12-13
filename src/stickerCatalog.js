@@ -1,7 +1,7 @@
 const inventory = (import.meta.env.VITE_API_BASE_URL || '/inventory-api/trendtopia/v1').replace(/\/+$/, '');
 
 async function readList(url, signal) {
-  const response = await fetch(url, { signal });
+  const response = await fetch(url, { signal, cache: 'no-store' });
   if (!response.ok) throw new Error(`Catalog request failed (HTTP ${response.status})`);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error('Unexpected catalog response');
@@ -44,16 +44,18 @@ export function compareStickerStock(a, b) {
 }
 
 export async function loadStickerCatalog(signal, { includeModelGroups = true } = {}) {
+  // The hosting cache can reuse a bare REST URL even when the reader requests no-store.
+  const revision = Date.now();
   let rows;
   let categories = [];
   try {
-    rows = (await readList(inventory + '/products', signal)).rows;
+    rows = (await readList(`${inventory}/products?revision=${revision}`, signal)).rows;
   } catch (error) {
     if (signal.aborted) throw error;
     rows = await readStickerPosts(signal);
   }
   try {
-    categories = (await readList(inventory + '/admin/categories', signal)).rows;
+    categories = (await readList(`${inventory}/admin/categories?revision=${revision}`, signal)).rows;
   } catch (error) {
     if (signal.aborted) throw error;
   }
