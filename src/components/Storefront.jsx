@@ -9,7 +9,7 @@ export default function Storefront() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(['সব']);
   const [sort, setSort] = useState('model');
-  const [firstModelGroup, setFirstModelGroup] = useState('');
+  const [allModelGroupOrder, setAllModelGroupOrder] = useState([]);
   const [collectionGroupOrders, setCollectionGroupOrders] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('সব');
   const [loading, setLoading] = useState(true);
@@ -36,12 +36,12 @@ export default function Storefront() {
   useEffect(() => {
     const controller = new AbortController();
     loadStickerCatalog(controller.signal)
-      .then(({ products, categories, sort, firstModelGroup, collectionGroupOrders }) => {
+      .then(({ products, categories, sort, allModelGroupOrder, collectionGroupOrders }) => {
         if (controller.signal.aborted) return;
         setProducts(products);
         setCategories(categories);
         setSort(sort);
-        setFirstModelGroup(firstModelGroup);
+        setAllModelGroupOrder(allModelGroupOrder);
         setCollectionGroupOrders(collectionGroupOrders);
         const byId = new Map(products.map(product => [product.id, product]));
         setCart(previous => previous.flatMap(item => {
@@ -130,7 +130,7 @@ export default function Storefront() {
 
   // Two-Tier Sort: Products WITH STOCK come first, out-of-stock items at the bottom
   const modelGroupOrder = selectedCategory === 'সব'
-    ? (firstModelGroup ? [firstModelGroup] : [])
+    ? allModelGroupOrder
     : (collectionGroupOrders.find(collection => collection.name === selectedCategory)?.groups ?? []);
   const sortedAndFilteredProducts = [...filteredProducts].sort((a, b) =>
     compareStickerStock(a, b, sort, modelGroupOrder));

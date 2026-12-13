@@ -95,7 +95,9 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
     products,
     categories: [...new Set(['সব', ...ordered, ...available])],
     sort: layout?.sort,
-    firstModelGroup: /^[A-E]$/.test(layout?.first_model_group) ? layout.first_model_group : '',
+    allModelGroupOrder: Array.isArray(layout?.all_model_group_order)
+      ? [...new Set(layout.all_model_group_order.filter(group => /^[A-E]$/.test(group)))]
+      : (/^[A-E]$/.test(layout?.first_model_group) ? [layout.first_model_group] : []),
     collectionGroupOrders: Array.isArray(layout?.collection_group_orders)
       ? layout.collection_group_orders.filter(entry => typeof entry?.name === 'string' && Array.isArray(entry.groups))
         .map(entry => ({ name: entry.name, groups: [...new Set(entry.groups.filter(group => /^[A-E]$/.test(group)))] }))
