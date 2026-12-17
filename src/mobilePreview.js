@@ -4,5 +4,5 @@ export const validFile = file => typeof file === 'string' && /^[1-9]\d{0,15}-[a-
 export function previewPath(url) {
   if (!url?.startsWith(previewOrigin)) return null;
   const file = url.slice(previewOrigin.length);
-  return validFile(file) ? '/api/mobile-preview/' + file : null;
+  return validFile(file) ? '/api/mobile-preview?file=' + file : null;
 }

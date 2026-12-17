@@ -1,10 +1,10 @@
-import { previewOrigin, validFile } from '../../src/mobilePreview.js';
+import { previewOrigin, validFile } from '../src/mobilePreview.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return res.status(405).end();
   const { file } = req.query;
-  if (!validFile(file) || Object.keys(req.query).length !== 1 || req.url.includes('?')) {
+  if (!validFile(file) || Object.keys(req.query).length !== 1) {
     return res.status(400).end();
   }
 
