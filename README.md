@@ -21,3 +21,28 @@ Ordering is paused by default. Set `VITE_ORDERING_PAUSED=false` and rebuild
 to reopen checkout. To pause again, remove the override or set it to `true`,
 then rebuild. On Vercel, set the variable for the intended environment and
 redeploy. The switch does not change the catalog, cart, stock, or prices.
+
+
+## Mobile WebP product previews
+
+The WordPress catalog keeps `image` as the original and adds `mobile_image`
+when it has a smaller, 400 px WebP. The storefront uses that image only below
+640 CSS pixels; desktop and Zoom still use the original. If the WebP URL is
+missing or fails to load, the grid uses the original.
+
+1. On a **staging copy** of the WordPress backend, update the existing TrendTopia
+   Storefront Catalog plugin with `wordpress/trendtopia-storefront-catalog.php`.
+   Its PHP image editor (GD or Imagick) must support WebP, and the uploads
+   directory must be writable and publicly served.
+2. From the WordPress install directory, run `wp trendtopia mobile-webp --limit=5`.
+   Check the `mobile_image` field on those rows in `/wp-json/trendtopia/v1/products`:
+   the non-empty URLs should return HTTP 200 and `Content-Type: image/webp`.
+   Compare fine stencil lines against the originals on a phone. Originals are
+   not overwritten. If WebP is not smaller, the original stays in use.
+3. Run `wp trendtopia mobile-webp` to process existing published stickers.
+   New or changed featured images are generated when they are assigned to a
+   sticker. If replacing the file behind the same attachment without assigning
+   it again, rerun the backfill. Conversion never runs during a shopper request.
+4. Preview the frontend on a narrow phone and on desktop. With cache disabled,
+   check WebP vs. original in the Network tab and confirm Zoom opens the original.
+   Deploy WordPress and the frontend from staging only after these checks.

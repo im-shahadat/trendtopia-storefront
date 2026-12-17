@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { compareStickerStock, loadStickerCatalog } from '../stickerCatalog.js';
 
 const MIN_ORDER_AMOUNT = 300;
@@ -8,7 +8,40 @@ const ORDERING_PAUSED_LABEL = 'Ordering temporarily unavailable';
 const CART_STORAGE_KEY = 'trendtopia-cart';
 const WHATSAPP_NUMBER = '8801877087929'; // Replace with your actual WhatsApp business number
 
+// Match the two-column grid below Tailwind's sm breakpoint.
+const MOBILE_GRID = '(width < 640px)';
+
+const isMobileGrid = () => window.matchMedia(MOBILE_GRID).matches;
+function subscribeMobileGrid(listener) {
+  const query = window.matchMedia(MOBILE_GRID);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
+
+function GridImage({ image, mobileImage, name, lazy }) {
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
+  return (
+    <picture className="block w-full h-full">
+      {mobileImage && !thumbnailFailed && (
+        <source media={MOBILE_GRID} type="image/webp" srcSet={mobileImage} />
+      )}
+      <img
+        src={image}
+        alt={name}
+        className="w-full h-full object-cover"
+        loading={lazy ? 'lazy' : undefined}
+        onError={event => {
+          if (mobileImage && event.currentTarget.currentSrc && event.currentTarget.currentSrc !== event.currentTarget.src) {
+            setThumbnailFailed(true);
+          }
+        }}
+      />
+    </picture>
+  );
+}
+
 export default function Storefront() {
+  const mobileGrid = useSyncExternalStore(subscribeMobileGrid, isMobileGrid);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(['সব']);
   const [sort, setSort] = useState('model');
@@ -281,7 +314,7 @@ export default function Storefront() {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {sortedAndFilteredProducts.map(product => {
+            {sortedAndFilteredProducts.map((product, index) => {
               const stock = getStock(product);
               const outOfStock = product.stock === 0;
               const orderable = stock > 0 && product.price > 0;
@@ -290,7 +323,13 @@ export default function Storefront() {
                 <div key={product.id} className={`bg-[#111827] rounded-3xl border ${outOfStock ? 'border-rose-950/40 opacity-70' : 'border-slate-800/80'} overflow-hidden flex flex-col justify-between shadow-xl`}>
                   <div className="bg-slate-950 h-52 w-full relative overflow-hidden flex items-center justify-center">
                     {product.image ? (
-                      <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                      <GridImage
+                        key={product.mobile_image || product.image}
+                        image={product.image}
+                        mobileImage={product.mobile_image}
+                        name={product.name}
+                        lazy={mobileGrid && index >= 2}
+                      />
                     ) : (
                       <span className="text-xs text-slate-700 font-bold">No Image</span>
                     )}

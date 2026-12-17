@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TrendTopia Storefront Catalog
  * Description: Provides the storefront catalog and authenticated sticker pricing and category management.
- * Version: 1.0.0
+ * Version: 1.1.0
  */
 
 namespace TrendTopia\Storefront;
@@ -13,6 +13,9 @@ const API_NAMESPACE = 'trendtopia/v1';
 const STICKERS = 'stickers';
 const CATEGORY = 'sticker_category';
 const PRICE = '_trendtopia_storefront_price';
+const MOBILE_WEBP = '_trendtopia_mobile_webp_v1';
+const MOBILE_WIDTH = 400;
+const MOBILE_QUALITY = 80;
 
 add_action('init', function () {
     if (!taxonomy_exists(CATEGORY)) {
@@ -58,6 +61,108 @@ function public_response($data) {
     return $response;
 }
 
+// Only generate from a local WordPress attachment, never from a visitor-supplied URL.
+function prepare_mobile_webp($attachment_id) {
+    if (!$attachment_id) {
+        return false;
+    }
+    $original = get_attached_file($attachment_id);
+    $uploads = wp_get_upload_dir();
+    $base = realpath($uploads['basedir']);
+    $source = $original ? realpath($original) : false;
+    if (!$base || !$source || strpos($source, $base . DIRECTORY_SEPARATOR) !== 0 || !is_readable($source)) {
+        return false;
+    }
+    if (!in_array(get_post_mime_type($attachment_id), array('image/jpeg', 'image/png', 'image/webp'), true)) {
+        return false;
+    }
+
+    $revision = hash_file('sha256', $source);
+    if (!$revision) {
+        return false;
+    }
+    $relative = 'trendtopia-mobile/' . (int) $attachment_id . '-' . substr($revision, 0, 16)
+        . '-' . MOBILE_WIDTH . 'w-q' . MOBILE_QUALITY . '.webp';
+    $target = trailingslashit($base) . $relative;
+    if (is_file($target)) {
+        update_post_meta($attachment_id, MOBILE_WEBP, $relative);
+        return true;
+    }
+    $editor = wp_get_image_editor($source);
+    if (is_wp_error($editor)) {
+        return false;
+    }
+    $size = $editor->get_size();
+    if ($size['width'] > MOBILE_WIDTH && is_wp_error($editor->resize(MOBILE_WIDTH, null, false))) {
+        return false;
+    }
+    if (is_wp_error($editor->set_quality(MOBILE_QUALITY)) || !wp_mkdir_p(dirname($target))) {
+        return false;
+    }
+
+    // Use a temporary file in the same directory; publish only a complete WebP.
+    $temp = tempnam(dirname($target), 'tt-');
+    if ($temp === false) {
+        return false;
+    }
+    $result = $editor->save($temp . '.webp', 'image/webp');
+    wp_delete_file($temp);
+    $generated = is_wp_error($result) ? $temp . '.webp' : $result['path'];
+    if (is_wp_error($result) || ($result['mime-type'] ?? '') !== 'image/webp'
+        || !is_file($generated) || !filesize($generated) || filesize($generated) >= filesize($source)) {
+        if (is_file($generated)) {
+            wp_delete_file($generated);
+        }
+        return false;
+    }
+    if (!rename($generated, $target)) {
+        wp_delete_file($generated);
+        return false;
+    }
+    update_post_meta($attachment_id, MOBILE_WEBP, $relative);
+    return true;
+}
+
+function mobile_webp_url($attachment_id) {
+    $relative = $attachment_id ? get_post_meta($attachment_id, MOBILE_WEBP, true) : '';
+    return $relative ? trailingslashit(wp_get_upload_dir()['baseurl']) . $relative : '';
+}
+
+function make_webp_for_featured_sticker($meta_id, $post_id, $meta_key, $meta_value) {
+    if ($meta_key === '_thumbnail_id' && get_post_type($post_id) === STICKERS) {
+        prepare_mobile_webp((int) $meta_value);
+    }
+}
+add_action('added_post_meta', __NAMESPACE__ . '\\make_webp_for_featured_sticker', 10, 4);
+add_action('updated_post_meta', __NAMESPACE__ . '\\make_webp_for_featured_sticker', 10, 4);
+
+if (defined('WP_CLI') && WP_CLI) {
+    \WP_CLI::add_command('trendtopia mobile-webp', function ($args, $options) {
+        $ids = get_posts(array(
+            'post_type' => STICKERS,
+            'post_status' => 'publish',
+            'fields' => 'ids',
+            'posts_per_page' => isset($options['limit']) ? max(1, (int) $options['limit']) : -1,
+            'no_found_rows' => true,
+            'orderby' => 'ID',
+            'order' => 'ASC',
+        ));
+        $ready = 0;
+        foreach ($ids as $id) {
+            $attachment_id = get_post_thumbnail_id($id);
+            if (prepare_mobile_webp($attachment_id)) {
+                ++$ready;
+            } else {
+                if ($attachment_id) {
+                    delete_post_meta($attachment_id, MOBILE_WEBP);
+                }
+                \WP_CLI::log("Sticker $id: keeping the original image.");
+            }
+        }
+        \WP_CLI::success($ready . ' of ' . count($ids) . ' stickers have mobile WebP thumbnails.');
+    });
+}
+
 function products() {
     $posts = get_posts(array(
         'post_type' => STICKERS,
@@ -78,6 +183,7 @@ function products() {
             'stock' => is_numeric($stock) && $stock >= 0 ? (int) $stock : null,
             'categories' => is_array($terms) ? array_column($terms, 'name') : array(),
             'image' => get_the_post_thumbnail_url($post->ID, 'full') ?: '',
+            'mobile_image' => mobile_webp_url(get_post_thumbnail_id($post->ID)),
         );
     }
     return public_response($rows);
