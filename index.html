@@ -4,17 +4,9 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script>
-      if (location.pathname === '/' && matchMedia('(width < 640px)').matches) {
-        const media = document.createElement('link')
-        media.rel = 'preconnect'
-        media.href = 'https://trendtopia.shahadatsarker.com'
-        document.head.append(media)
-      }
-    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media=location.pathname==='/'?'(min-width: 640px)':'all'">
     <title>trendtopia-shop</title>
   </head>
   <body>

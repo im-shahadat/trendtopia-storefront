@@ -1,4 +1,6 @@
-import { useState, useEffect, useSyncExternalStore } from 'react';
+import { previewPath } from '../mobilePreview.js';
+import mobileLogo from '../assets/mobile-logo.webp';
+import { useState, useEffect, useSyncExternalStore, useRef } from 'react';
 import { compareStickerStock, mobilePreview } from '../stickerCatalog.js';
 import { watchCatalog } from '../watchCatalog.js';
 
@@ -20,24 +22,40 @@ function subscribeMobileGrid(listener) {
 }
 
 function GridImage({ image, mobileImage, name, lazy, priority }) {
-  const [thumbnailFailed, setThumbnailFailed] = useState(false);
+  const [failures, setFailures] = useState(0);
+  const [nearby, setNearby] = useState(() => !lazy || !window.IntersectionObserver);
+  const frame = useRef(null);
+  useEffect(() => {
+    if (nearby || !lazy) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setNearby(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: '240px 0px' });
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, [nearby, lazy]);
+
+  const edge = previewPath(mobileImage);
+  const preview = failures === 0 ? edge || mobileImage : failures === 1 && edge ? mobileImage : null;
   return (
-    <picture className="block w-full h-full">
-      {mobileImage && !thumbnailFailed && (
-        <source media={MOBILE_GRID} type="image/webp" srcSet={mobileImage} />
-      )}
-      <img
-        src={image}
-        alt={name}
-        className="w-full h-full object-cover"
-        fetchPriority={priority ? 'high' : undefined}
-        loading={lazy ? 'lazy' : undefined}
-        onError={event => {
-          if (mobileImage && event.currentTarget.currentSrc && event.currentTarget.currentSrc !== event.currentTarget.src) {
-            setThumbnailFailed(true);
-          }
-        }}
-      />
+    <picture ref={frame} className="block w-full h-full">
+      {(!lazy || nearby) && <>
+        {preview && <source media={MOBILE_GRID} type="image/webp" srcSet={preview} />}
+        <img
+          src={image}
+          alt={name}
+          className="w-full h-full object-cover"
+          fetchPriority={priority ? 'high' : undefined}
+          loading={lazy ? 'lazy' : undefined}
+          onError={event => {
+            if (preview && event.currentTarget.currentSrc !== event.currentTarget.src) {
+              setFailures(previous => previous + 1);
+            }
+          }}
+        />
+      </>}
     </picture>
   );
 }
@@ -171,8 +189,9 @@ export default function Storefront() {
   const modelGroupOrder = selectedCategory === 'সব'
     ? allModelGroupOrder
     : (collectionGroupOrders.find(collection => collection.name === selectedCategory)?.groups ?? []);
-  const sortedAndFilteredProducts = [...filteredProducts].sort((a, b) =>
-    compareStickerStock(a, b, sort, modelGroupOrder));
+  const sortedAndFilteredProducts = !live && selectedCategory === 'সব'
+    ? filteredProducts
+    : [...filteredProducts].sort((a, b) => compareStickerStock(a, b, sort, modelGroupOrder));
 
   const totalCartPrice = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * item.qty, 0);
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);
@@ -254,11 +273,16 @@ export default function Storefront() {
       <header className="sticky top-0 z-40 bg-[#0a0f1d]/90 backdrop-blur-md border-b border-slate-800/60 px-4 py-3">
         <div className="max-w-6xl mx-auto flex justify-between items-center">
           <div className="flex items-center gap-2">
-            <img 
-              src="/logo-pink.png" 
-              alt="TrendTopia" 
-              className="h-10 w-auto object-contain"
-            />
+            <picture>
+              <source media={MOBILE_GRID} type="image/webp" srcSet={mobileLogo} />
+              <img
+                src="/logo-pink.png"
+                alt="TrendTopia"
+                width="941"
+                height="265"
+                className="h-10 w-auto object-contain"
+              />
+            </picture>
           </div>
 
           <div className="flex items-center gap-2">
@@ -362,7 +386,7 @@ export default function Storefront() {
                   <div className="p-3 text-center flex flex-col justify-between flex-grow gap-2">
                     <div>
                       <h3 className="text-base font-black text-slate-100">{product.name}</h3>
-                      <div className="text-sm font-bold text-slate-200 mt-0.5">
+                      <div className="text-sm font-bold text-slate-200 mt-0.5 max-sm:min-h-6">
                         {!live ? (catalogError ? 'Price unavailable' : 'Checking price…') : product.price > 0 ? <><span className="text-pink-400 font-extrabold text-xs">৳ </span>
                         <span className="text-slate-100 font-black text-base">{product.price}</span>
                         <span className="text-slate-400 text-xs font-semibold"> টাকা পিস</span></> : 'Price unavailable'}
@@ -372,7 +396,7 @@ export default function Storefront() {
                     {!orderable ? (
                       <button
                         disabled
-                        className="w-full text-xs font-bold py-2.5 rounded-full bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
+                        className="w-full text-xs font-bold py-2.5 rounded-full bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700 max-sm:border-0"
                       >
                         {outOfStock ? 'Sold out' : 'Ordering unavailable'}
                       </button>

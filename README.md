@@ -46,3 +46,32 @@ missing or fails to load, the grid uses the original.
 4. Preview the frontend on a narrow phone and on desktop. With cache disabled,
    check WebP vs. original in the Network tab and confirm Zoom opens the original.
    Deploy WordPress and the frontend from staging only after these checks.
+
+## Mobile storefront delivery
+
+Below 640 CSS pixels the initial grid waits for products and layout. Category names can
+arrive later. Repeat visits in the same tab can display an earlier design sequence while
+checking inventory. Only IDs, names, category labels and image URLs are saved for previews.
+The cart stores IDs and requested quantities. Neither store supplies availability or prices.
+
+- Products use a fresh revision with no-store on every mobile read. Visible pages refresh
+  every 45 seconds and on return. A 12-second timeout or failure disables purchasing and
+  masks stock and prices. Browser suspension can delay timers. The existing paused WhatsApp
+  flow does not reserve stock. A server must validate stock before confirming a real order.
+- Category names and layout have a 30-second shared TTL and up to 60 seconds of tab reuse.
+  On an edge error they use the original anonymous public WordPress routes. WordPress menu
+  changes can take another polling interval to appear on an already open page.
+- Only the fixed-origin 400w-q80 WebP naming scheme uses the preview function. Its successful
+  response allows 7 days in browsers and 30 days on the CDN. Regenerate WebPs after replacing
+  source bytes so the source hash and public URL change. Failed previews fall back first to
+  the direct WebP, then the original. Zoom and desktop keep using originals.
+- Vite fingerprints the mobile assets. The logo is the transparent pink PNG resized to
+  426 x 120 and encoded as lossless WebP. The fonts are the Bengali and Latin wght files
+  from @fontsource-variable/noto-sans-bengali 5.3.1, restricted to weights 400 through 900
+  with fontTools varLib.instancer, retaining shaping tables. See public/fonts/OFL.txt.
+
+Run node --test, npm run lint and npm run build. Plain Vite lacks the serverless handlers.
+Use a Vercel preview to check CDN behavior. From two clean browser sessions at the same
+edge location, inspect X-Vercel-Cache and Age for identical menu and preview URLs.
+Products must keep a changing revision and no-store. Check that stock changes and failures
+are reflected while the menu is warm. Do not enable blanket caching for inventory-api.

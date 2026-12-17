@@ -1,4 +1,10 @@
 {
+  "headers": [
+    {
+      "source": "/assets/mobile-:name",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ],
   "rewrites": [
     { "source": "/inventory-api/:path*", "destination": "https://trendtopia.shahadatsarker.com/wp-json/:path*" },
     { "source": "/dashboard", "destination": "/index.html" }

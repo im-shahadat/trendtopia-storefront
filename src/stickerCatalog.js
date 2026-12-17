@@ -96,8 +96,13 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true, on
       categories: [...new Set([...(row.categories || []), letter].filter(Boolean))],
     };
   });
-  if (mobile && !signal.aborted) saveMobile('previews', products);
   const catalog = assembleCatalog(products, layout);
+  if (mobile && !signal.aborted) {
+    // Preserve the display sequence to avoid requesting a second set of thumbnails.
+    // The serializer keeps identity, images and labels only, never commerce fields.
+    const display = [...products].sort((a, b) => compareStickerStock(a, b, catalog.sort, catalog.allModelGroupOrder));
+    saveMobile('previews', display);
+  }
   if (onCategories) categoryRows.then(names => {
     if (!signal.aborted) onCategories(menuFor(catalog.products, layout, names));
   });
