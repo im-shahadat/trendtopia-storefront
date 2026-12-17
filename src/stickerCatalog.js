@@ -59,7 +59,7 @@ export function compareStickerStock(a, b, sort = 'model', modelGroupOrder = []) 
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 }
 
-export async function loadStickerCatalog(signal, { includeModelGroups = true } = {}) {
+export async function loadStickerCatalog(signal, { includeModelGroups = true, onCategories } = {}) {
   // The hosting cache can reuse a bare REST URL even when the reader requests no-store.
   const revision = Date.now();
   // Start independent reads together without caching live stock or prices.
@@ -80,7 +80,8 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
       .then(response => response.ok ? response.json() : null)
       .catch(() => null)
     : null;
-  const [rows, categories, layout] = await Promise.all([productRows, categoryRows, storefrontLayout]);
+  // Product order needs the layout but never the category menu.
+  const [rows, layout] = await Promise.all([productRows, storefrontLayout]);
   const products = rows.map(row => {
     const letter = includeModelGroups && modelGroup(row.name);
     return {
@@ -89,11 +90,19 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
     };
   });
   const used = products.flatMap(product => product.categories);
-  const available = new Set([...categories, ...used.sort()]);
-  const ordered = Array.isArray(layout?.categories) ? layout.categories.filter(name => available.has(name)) : [];
+  const menu = categories => {
+    const available = new Set([...categories, ...used.sort()]);
+    const ordered = Array.isArray(layout?.categories) ? layout.categories.filter(name => available.has(name)) : [];
+    return [...new Set(['সব', ...ordered, ...available])];
+  };
+  // Only the mobile storefront opts into rendering the grid ahead of the menu.
+  const categories = onCategories ? null : menu(await categoryRows);
+  if (onCategories) categoryRows.then(names => {
+    if (!signal.aborted) onCategories(menu(names));
+  });
   return {
     products,
-    categories: [...new Set(['সব', ...ordered, ...available])],
+    categories,
     sort: layout?.sort,
     allModelGroupOrder: Array.isArray(layout?.all_model_group_order)
       ? [...new Set(layout.all_model_group_order.filter(group => /^[A-E]$/.test(group)))]

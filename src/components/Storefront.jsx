@@ -18,7 +18,7 @@ function subscribeMobileGrid(listener) {
   return () => query.removeEventListener('change', listener);
 }
 
-function GridImage({ image, mobileImage, name, lazy }) {
+function GridImage({ image, mobileImage, name, lazy, priority }) {
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
   return (
     <picture className="block w-full h-full">
@@ -29,6 +29,7 @@ function GridImage({ image, mobileImage, name, lazy }) {
         src={image}
         alt={name}
         className="w-full h-full object-cover"
+        fetchPriority={priority ? 'high' : undefined}
         loading={lazy ? 'lazy' : undefined}
         onError={event => {
           if (mobileImage && event.currentTarget.currentSrc && event.currentTarget.currentSrc !== event.currentTarget.src) {
@@ -71,11 +72,11 @@ export default function Storefront() {
 
   useEffect(() => {
     const controller = new AbortController();
-    loadStickerCatalog(controller.signal)
+    loadStickerCatalog(controller.signal, { onCategories: isMobileGrid() ? setCategories : undefined })
       .then(({ products, categories, sort, allModelGroupOrder, collectionGroupOrders }) => {
         if (controller.signal.aborted) return;
         setProducts(products);
-        setCategories(categories);
+        if (categories) setCategories(categories);
         setSort(sort);
         setAllModelGroupOrder(allModelGroupOrder);
         setCollectionGroupOrders(collectionGroupOrders);
@@ -328,7 +329,8 @@ export default function Storefront() {
                         image={product.image}
                         mobileImage={product.mobile_image}
                         name={product.name}
-                        lazy={mobileGrid && index >= 2}
+                        priority={mobileGrid && index < 4}
+                        lazy={mobileGrid && index >= 6}
                       />
                     ) : (
                       <span className="text-xs text-slate-700 font-bold">No Image</span>
