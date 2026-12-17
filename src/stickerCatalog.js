@@ -1,7 +1,9 @@
-const inventory = (import.meta.env.VITE_API_BASE_URL || '/inventory-api/trendtopia/v1').replace(/\/+$/, '');
+import { mobileMetadata, readMobile, saveMobile } from './mobileCatalog.js';
 
-async function readList(url, signal) {
-  const response = await fetch(url, { signal, cache: 'no-store' });
+const inventory = (import.meta.env?.VITE_API_BASE_URL || '/inventory-api/trendtopia/v1').replace(/\/+$/, '');
+
+async function readList(url, signal, credentials = 'same-origin') {
+  const response = await fetch(url, { signal, credentials, cache: 'no-store' });
   if (!response.ok) throw new Error(`Catalog request failed (HTTP ${response.status})`);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error('Unexpected catalog response');
@@ -61,27 +63,32 @@ export function compareStickerStock(a, b, sort = 'model', modelGroupOrder = []) 
 
 export async function loadStickerCatalog(signal, { includeModelGroups = true, onCategories } = {}) {
   // The hosting cache can reuse a bare REST URL even when the reader requests no-store.
+  const mobile = Boolean(onCategories);
   const revision = Date.now();
+  const credentials = mobile ? 'omit' : 'same-origin';
+  const metadata = (part, load) => mobile ? mobileMetadata(part, load, signal) : load();
   // Start independent reads together without caching live stock or prices.
-  const productRows = readList(`${inventory}/products?revision=${revision}`, signal)
+  const productRows = readList(`${inventory}/products?revision=${revision}`, signal, credentials)
     .then(({ rows }) => rows)
     .catch(error => {
-      if (signal.aborted) throw error;
+      if (signal.aborted || mobile) throw error;
       return readStickerPosts(signal);
     });
-  const categoryRows = readList(`${inventory}/admin/categories?revision=${revision}`, signal)
-    .then(({ rows }) => rows)
-    .catch(error => {
-      if (signal.aborted) throw error;
-      return [];
-    });
+  const categoryRows = metadata('categories', async () =>
+    (await readList(`${inventory}/admin/categories?revision=${revision}`, signal, credentials)).rows
+  ).catch(() => []);
   const storefrontLayout = includeModelGroups
-    ? fetch(`${inventory}/storefront-layout?revision=${revision}`, { signal, cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null)
-      .catch(() => null)
+    ? metadata('layout', async () => {
+      const response = await fetch(`${inventory}/storefront-layout?revision=${revision}`, { signal, credentials, cache: 'no-store' });
+      return response.ok ? response.json() : null;
+    }).catch(() => null)
     : null;
   // Product order needs the layout but never the category menu.
   const [rows, layout] = await Promise.all([productRows, storefrontLayout]);
+  if (mobile && rows.some(row => !Number.isInteger(row?.id) || typeof row.name !== 'string'
+    || !Object.hasOwn(row, 'stock') || !Object.hasOwn(row, 'price'))) {
+    throw new Error('Invalid inventory response');
+  }
   const products = rows.map(row => {
     const letter = includeModelGroups && modelGroup(row.name);
     return {
@@ -89,20 +96,33 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true, on
       categories: [...new Set([...(row.categories || []), letter].filter(Boolean))],
     };
   });
-  const used = products.flatMap(product => product.categories);
-  const menu = categories => {
-    const available = new Set([...categories, ...used.sort()]);
-    const ordered = Array.isArray(layout?.categories) ? layout.categories.filter(name => available.has(name)) : [];
-    return [...new Set(['সব', ...ordered, ...available])];
-  };
-  // Only the mobile storefront opts into rendering the grid ahead of the menu.
-  const categories = onCategories ? null : menu(await categoryRows);
+  if (mobile && !signal.aborted) saveMobile('previews', products);
+  const catalog = assembleCatalog(products, layout);
   if (onCategories) categoryRows.then(names => {
-    if (!signal.aborted) onCategories(menu(names));
+    if (!signal.aborted) onCategories(menuFor(catalog.products, layout, names));
   });
+  else catalog.categories = menuFor(products, layout, await categoryRows);
+  return catalog;
+}
+
+export function mobilePreview() {
+  const previews = readMobile('previews');
+  if (!previews) return null;
+  const layout = readMobile('layout');
+  const products = previews.map(row => ({ ...row, price: null, stock: null }));
+  return { ...assembleCatalog(products, layout), categories: menuFor(products, layout, readMobile('categories') ?? []) };
+}
+
+function menuFor(products, layout, categories) {
+  const used = products.flatMap(product => product.categories);
+  const available = new Set([...categories, ...used.sort()]);
+  const ordered = Array.isArray(layout?.categories) ? layout.categories.filter(name => available.has(name)) : [];
+  return [...new Set(['সব', ...ordered, ...available])];
+}
+
+function assembleCatalog(products, layout) {
   return {
     products,
-    categories,
     sort: layout?.sort,
     allModelGroupOrder: Array.isArray(layout?.all_model_group_order)
       ? [...new Set(layout.all_model_group_order.filter(group => /^[A-E]$/.test(group)))]

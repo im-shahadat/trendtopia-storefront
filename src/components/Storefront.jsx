@@ -1,5 +1,6 @@
 import { useState, useEffect, useSyncExternalStore } from 'react';
-import { compareStickerStock, loadStickerCatalog } from '../stickerCatalog.js';
+import { compareStickerStock, mobilePreview } from '../stickerCatalog.js';
+import { watchCatalog } from '../watchCatalog.js';
 
 const MIN_ORDER_AMOUNT = 300;
 // Keep checkout paused unless a build explicitly reopens ordering.
@@ -43,13 +44,13 @@ function GridImage({ image, mobileImage, name, lazy, priority }) {
 
 export default function Storefront() {
   const mobileGrid = useSyncExternalStore(subscribeMobileGrid, isMobileGrid);
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState(['সব']);
-  const [sort, setSort] = useState('model');
-  const [allModelGroupOrder, setAllModelGroupOrder] = useState([]);
-  const [collectionGroupOrders, setCollectionGroupOrders] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState('সব');
-  const [loading, setLoading] = useState(true);
+  const [catalog, setCatalog] = useState(() => mobileGrid ? mobilePreview() : null);
+  const [categories, setCategories] = useState(() => catalog?.categories ?? ['সব']);
+  const [live, setLive] = useState(false);
+  const { products = [], sort, allModelGroupOrder = [], collectionGroupOrders = [] } = catalog ?? {};
+  const [category, setSelectedCategory] = useState('সব');
+  const selectedCategory = categories.includes(category) ? category : 'সব';
+  const loading = !catalog;
   
   // Stock Warning Toast State
   const [catalogError, setCatalogError] = useState(false);
@@ -59,7 +60,8 @@ export default function Storefront() {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
       const parsed = saved ? JSON.parse(saved) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      // Discard inventory and price fields from carts saved by earlier builds.
+      return Array.isArray(parsed) ? parsed.filter(Boolean).map(({ id, qty }) => ({ id, qty })) : [];
     } catch {
       return [];
     }
@@ -70,31 +72,31 @@ export default function Storefront() {
   const [checkoutError, setCheckoutError] = useState('');
   const [lightboxImage, setLightboxImage] = useState(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    loadStickerCatalog(controller.signal, { onCategories: isMobileGrid() ? setCategories : undefined })
-      .then(({ products, categories, sort, allModelGroupOrder, collectionGroupOrders }) => {
-        if (controller.signal.aborted) return;
-        setProducts(products);
-        if (categories) setCategories(categories);
-        setSort(sort);
-        setAllModelGroupOrder(allModelGroupOrder);
-        setCollectionGroupOrders(collectionGroupOrders);
-        const byId = new Map(products.map(product => [product.id, product]));
-        setCart(previous => previous.flatMap(item => {
-          const product = byId.get(item?.id);
-          const qty = Math.min(product?.stock ?? 0, Math.floor(item?.qty));
-          return product?.price > 0 && qty > 0 ? [{ ...product, qty }] : [];
-        }));
-      })
-      .catch(() => { if (!controller.signal.aborted) setCatalogError(true); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, []);
+  useEffect(() => watchCatalog(mobileGrid, {
+    onCategories: setCategories,
+    onCatalog(next) {
+      setCatalog(next);
+      setLive(true);
+      setCatalogError(false);
+      const byId = new Map(next.products.map(product => [product.id, product]));
+      setCart(previous => previous.flatMap(({ id, qty }) => {
+        const product = byId.get(id);
+        const allowed = Math.min(product?.stock ?? 0, Math.floor(qty));
+        return product?.price > 0 && allowed > 0 ? [{ id, qty: allowed }] : [];
+      }));
+    },
+    onUnavailable(failed) {
+      setLive(false);
+      setCatalogError(failed);
+    },
+  }), [mobileGrid]);
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
   }, [cart]);
+
+  // Share only IDs and requested quantities in this browser.
+  const cartItems = cart.map(item => ({ ...products.find(p => p.id === item.id), ...item }));
 
   const triggerStockToast = (maxStock) => {
     setStockToast(`এই ডিজাইনটি ${maxStock}-টির বেশি নেয়া যাবে না, স্টক সীমিত`);
@@ -124,7 +126,7 @@ export default function Storefront() {
       if (existing) {
         return prev.map(item => item.id === product.id ? { ...item, qty: item.qty + 1 } : item);
       }
-      return [...prev, { ...product, qty: 1 }];
+      return [...prev, { id: product.id, qty: 1 }];
     });
   };
 
@@ -172,10 +174,10 @@ export default function Storefront() {
   const sortedAndFilteredProducts = [...filteredProducts].sort((a, b) =>
     compareStickerStock(a, b, sort, modelGroupOrder));
 
-  const totalCartPrice = cart.reduce((sum, item) => sum + (Number(item.price) || 0) * item.qty, 0);
+  const totalCartPrice = cartItems.reduce((sum, item) => sum + (Number(item.price) || 0) * item.qty, 0);
   const totalCartItems = cart.reduce((sum, item) => sum + item.qty, 0);
   const amountNeeded = Math.max(0, MIN_ORDER_AMOUNT - totalCartPrice);
-  const meetsMinimum = !loading && !catalogError && totalCartPrice >= MIN_ORDER_AMOUNT && cart.length > 0;
+  const meetsMinimum = live && totalCartPrice >= MIN_ORDER_AMOUNT && cart.length > 0;
   const canCheckout = !ORDERING_PAUSED && meetsMinimum;
   const progressPercent = Math.min(100, Math.round((totalCartPrice / MIN_ORDER_AMOUNT) * 100));
 
@@ -216,7 +218,7 @@ export default function Storefront() {
     message += `🏠 *Address:* ${checkoutForm.address}\n\n`;
     message += `📦 *Ordered Items:*\n`;
 
-    cart.forEach((item, index) => {
+    cartItems.forEach((item, index) => {
       message += `${index + 1}. *${item.name}* — Qty: ${item.qty} × ৳${item.price} = ৳${item.qty * item.price}\n`;
     });
 
@@ -272,7 +274,7 @@ export default function Storefront() {
                 {totalCartItems}
               </span>
               <span className="text-xs font-black border-l border-white/20 pl-2">
-                ৳{totalCartPrice}
+                {live || !cart.length ? '৳' + totalCartPrice : '—'}
               </span>
             </button>
           </div>
@@ -303,11 +305,11 @@ export default function Storefront() {
 
       {/* Main Grid (In-Stock First) */}
       <main className="max-w-6xl mx-auto px-4 mt-4">
-        {loading ? (
+        {loading && !catalogError ? (
           <div className="text-center py-24 text-slate-500 text-xs font-semibold">
             Loading TrendTopia stencils...
           </div>
-        ) : catalogError ? (
+        ) : loading ? (
           <p role="alert" className="text-center py-20">Could not load the sticker catalog. Please refresh to try again.</p>
         ) : sortedAndFilteredProducts.length === 0 ? (
           <div className="text-center py-20 bg-slate-900/50 rounded-2xl border border-slate-800 text-slate-500 text-xs">
@@ -317,8 +319,8 @@ export default function Storefront() {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {sortedAndFilteredProducts.map((product, index) => {
               const stock = getStock(product);
-              const outOfStock = product.stock === 0;
-              const orderable = stock > 0 && product.price > 0;
+              const outOfStock = live && product.stock === 0;
+              const orderable = live && stock > 0 && product.price > 0;
 
               return (
                 <div key={product.id} className={`bg-[#111827] rounded-3xl border ${outOfStock ? 'border-rose-950/40 opacity-70' : 'border-slate-800/80'} overflow-hidden flex flex-col justify-between shadow-xl`}>
@@ -341,7 +343,7 @@ export default function Storefront() {
                         ? 'bg-rose-950/90 border-rose-800 text-rose-300'
                         : 'bg-slate-900/80 border-slate-700 text-slate-200 backdrop-blur-md'
                     }`}>
-                      {product.stock === null ? 'Stock unavailable' : outOfStock ? 'Out of stock' : `${product.stock} left`}
+                      {!live ? (catalogError ? 'Stock unavailable' : 'Checking stock…') : product.stock === null ? 'Stock unavailable' : outOfStock ? 'Out of stock' : `${product.stock} left`}
                     </span>
 
                     {product.image && (
@@ -361,7 +363,7 @@ export default function Storefront() {
                     <div>
                       <h3 className="text-base font-black text-slate-100">{product.name}</h3>
                       <div className="text-sm font-bold text-slate-200 mt-0.5">
-                        {product.price > 0 ? <><span className="text-pink-400 font-extrabold text-xs">৳ </span>
+                        {!live ? (catalogError ? 'Price unavailable' : 'Checking price…') : product.price > 0 ? <><span className="text-pink-400 font-extrabold text-xs">৳ </span>
                         <span className="text-slate-100 font-black text-base">{product.price}</span>
                         <span className="text-slate-400 text-xs font-semibold"> টাকা পিস</span></> : 'Price unavailable'}
                       </div>
@@ -409,7 +411,7 @@ export default function Storefront() {
       {/* Sticky Bottom Order Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#0a0f1d]/95 border-t border-slate-800/80 p-4 backdrop-blur-xl">
         <div className="max-w-md mx-auto space-y-2">
-          {!ORDERING_PAUSED && (
+          {!ORDERING_PAUSED && live && (
             <>
               <div className="flex justify-between items-center text-xs font-bold">
                 <span className="text-slate-300">
@@ -485,7 +487,9 @@ export default function Storefront() {
               </button>
             </div>
 
-            {checkoutOpen ? (
+            {!live ? (
+              <p role="status" className="py-8 text-center">{catalogError ? 'Stock unavailable. Your cart is saved.' : 'Checking prices and stock…'}</p>
+            ) : checkoutOpen ? (
               <form onSubmit={handleWhatsAppCheckout} className="space-y-3">
                 <p className="text-xs text-slate-400">
                   {totalCartItems} items · Total <span className="text-pink-400 font-black">৳{totalCartPrice}</span>
@@ -545,7 +549,7 @@ export default function Storefront() {
             ) : (
               <>
                 <div className="space-y-3">
-                  {cart.map(item => (
+                  {cartItems.map(item => (
                     <div key={item.id} className="flex gap-3 bg-slate-950/60 border border-slate-800 rounded-2xl p-3 items-center">
                       <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-900 shrink-0 relative group">
                         {item.image ? (
