@@ -280,7 +280,7 @@ export default function Storefront() {
 
       {/* Category Pills with Dynamic Design Counts */}
       <section className="max-w-6xl mx-auto px-4 mt-4">
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none max-sm:[&::-webkit-scrollbar]:hidden">
           {categories.map(cat => {
             const count = getCategoryCount(cat);
             return (
