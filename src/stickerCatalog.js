@@ -62,24 +62,25 @@ export function compareStickerStock(a, b, sort = 'model', modelGroupOrder = []) 
 export async function loadStickerCatalog(signal, { includeModelGroups = true } = {}) {
   // The hosting cache can reuse a bare REST URL even when the reader requests no-store.
   const revision = Date.now();
-  let rows;
-  let categories = [];
+  // Start independent reads together without caching live stock or prices.
+  const productRows = readList(`${inventory}/products?revision=${revision}`, signal)
+    .then(({ rows }) => rows)
+    .catch(error => {
+      if (signal.aborted) throw error;
+      return readStickerPosts(signal);
+    });
+  const categoryRows = readList(`${inventory}/admin/categories?revision=${revision}`, signal)
+    .then(({ rows }) => rows)
+    .catch(error => {
+      if (signal.aborted) throw error;
+      return [];
+    });
   const storefrontLayout = includeModelGroups
     ? fetch(`${inventory}/storefront-layout?revision=${revision}`, { signal, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .catch(() => null)
     : null;
-  try {
-    rows = (await readList(`${inventory}/products?revision=${revision}`, signal)).rows;
-  } catch (error) {
-    if (signal.aborted) throw error;
-    rows = await readStickerPosts(signal);
-  }
-  try {
-    categories = (await readList(`${inventory}/admin/categories?revision=${revision}`, signal)).rows;
-  } catch (error) {
-    if (signal.aborted) throw error;
-  }
+  const [rows, categories, layout] = await Promise.all([productRows, categoryRows, storefrontLayout]);
   const products = rows.map(row => {
     const letter = includeModelGroups && modelGroup(row.name);
     return {
@@ -88,7 +89,6 @@ export async function loadStickerCatalog(signal, { includeModelGroups = true } =
     };
   });
   const used = products.flatMap(product => product.categories);
-  const layout = await storefrontLayout;
   const available = new Set([...categories, ...used.sort()]);
   const ordered = Array.isArray(layout?.categories) ? layout.categories.filter(name => available.has(name)) : [];
   return {
